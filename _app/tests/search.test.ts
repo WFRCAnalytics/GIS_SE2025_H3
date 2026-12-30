@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keyFor, match, plain } from '../src/lib/search.ts';
+import type { LevelData } from '../src/lib/data.ts';
+import { areaNames, keyFor, match, plain, searchLocal } from '../src/lib/search.ts';
 
 const PLACES = ['Salt Lake City', 'North Salt Lake', 'Orem', 'Provo'];
 const point = (text: string, n = 1) => ({ text, magicKey: `${n}-opensgid.location.address_points` });
@@ -33,4 +34,12 @@ test('places that share a name are listed once and keep every key', () => {
 test('cities the app already lists are not repeated', () => {
   assert.deepEqual(match([{ text: 'Provo', magicKey: '1-opensgid.boundaries.municipal_boundaries' }], 'prov', PLACES), []);
   assert.deepEqual(match([place('Provo')], 'prov', PLACES), []);
+});
+test('counties are listed as areas, once, after a city of the same name', () => {
+  const data = { places: ['Salt Lake City', 'Tooele'], counties: ['Salt Lake', 'Tooele'] } as LevelData;
+  const found = (text: string) => searchLocal(text, data).map((f) => `${f.name}, ${f.detail}, ${f.kind}`);
+  assert.deepEqual(found('salt lake county'), ['Salt Lake County, County, area']);
+  assert.deepEqual(found('tooele'), ['Tooele, City or town, area', 'Tooele County, County, area']);
+  const fromUgrc = [place('Salt Lake County'), { text: 'Salt Lake County', magicKey: '1-opensgid.boundaries.county_boundaries' }, place('Salt Lake County Metro Jail')];
+  assert.deepEqual(names(match(fromUgrc, 'salt lake county', areaNames(data))), ['Salt Lake County Metro Jail, Place']);
 });

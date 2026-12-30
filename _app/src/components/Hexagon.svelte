@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ArrowLeft, FileText } from '@lucide/svelte';
   import { tick } from 'svelte';
-  import { mapImage } from '../lib/print.svelte';
+  import { drawMap, printed } from '../lib/print.svelte';
   import { placeName, rankAmongHomes } from '../lib/ranking.svelte';
   import { app } from '../lib/state.svelte';
   import { MEASURES, MORE_GROUPS, variable } from '../lib/variables';
@@ -22,12 +22,23 @@
   const text = $derived((v: (typeof MEASURES)[number], value: number) =>
     Number.isNaN(value) ? 'No data' : `${v.format(value)}${v.unit === 'miles' ? ' mi' : ''}`);
 
+  let preparing = $state(false);
   async function print() {
-    mapImage.src = await mapImage.take();
+    preparing = true;
+    const hexagon = app.hexagon;
+    const map = await drawMap();
+    preparing = false;
+    // Another hexagon was chosen while the map was drawn
+    if (hexagon !== app.hexagon) return;
+    Object.assign(printed, { hexagon, map });
     await tick();
-    // The picture has to be decoded before the print view is drawn
-    await document.querySelector<HTMLImageElement>('.print-only img')?.decode().catch(() => {});
+    // Pictures have to be decoded before the print view is drawn
+    await Promise.all([...document.querySelectorAll<HTMLImageElement>('.print-only img')].map((p) => p.decode().catch(() => {})));
+    // Browsers suggest the title as the file name
+    const title = document.title;
+    document.title = `${app.hexagonLabel ?? place}, hexagon ${hexagon}`;
     window.print();
+    document.title = title;
   }
 </script>
 
@@ -66,7 +77,7 @@
     {/if}
     <div class="actions">
       <ShareView primary />
-      <button class="btn2" onclick={print}><FileText size={18} />One-page PDF</button>
+      <button class="btn2" onclick={print} disabled={preparing}><FileText size={18} />{preparing ? 'Drawing map' : 'One-page PDF'}</button>
     </div>
   {/if}
 </div>

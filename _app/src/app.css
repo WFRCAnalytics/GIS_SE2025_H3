@@ -148,6 +148,8 @@ input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border-radius
 @media (max-width: 760px) { .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: 22px !important; } }
 
 .print-only { display: none; }
+/* No margins here, so browsers leave out their own header and footer */
+@page { size: letter; margin: 0; }
 @media print {
   body { background: #fff; }
   .screen-only { display: none !important; }

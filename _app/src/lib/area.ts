@@ -3,19 +3,21 @@
 
 import { cellToLatLng } from 'h3-js';
 import type { LevelData } from './data.ts';
+import { EXTENTS } from './extents.ts';
 
 export type Bounds = [west: number, south: number, east: number, north: number];
 
 export const slug = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-/** The box around a city or county's hexagons, or undefined when the name is not in the data. */
+/** The box around a whole city or county, or undefined when the name is not in the data. */
 export function areaBounds(place: string, data: LevelData): Bounds | undefined {
   const wanted = slug(place);
   const county = data.counties.findIndex((c) => slug(`${c} County`) === wanted);
   const city = data.places.findIndex((p) => slug(p) === wanted);
   if (county < 0 && city < 0) return undefined;
   const [of, at] = county >= 0 ? [data.county, county] : [data.place, city];
-  const box: Bounds = [180, 90, -180, -90];
+  // Hexagons cover only the settled part, and can reach a little past the boundary
+  const box: Bounds = [...(EXTENTS[county >= 0 ? `${data.counties[county]} County` : data.places[city]] ?? [180, 90, -180, -90])];
   data.ids.forEach((id, i) => {
     if (of[i] !== at) return;
     const [lat, lng] = cellToLatLng(id);
