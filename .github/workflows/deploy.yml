@@ -33,6 +33,10 @@ jobs:
         working-directory: _app
         run: npm ci
 
+      - name: Test against the published data
+        working-directory: _app
+        run: npm test
+
       - name: Build
         working-directory: _app
         run: npm run build

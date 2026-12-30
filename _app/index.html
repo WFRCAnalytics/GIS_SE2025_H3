@@ -2,16 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/wfrc-favicon.png" />
+    <link rel="icon" type="image/png" href="/favicon-light.png" media="(prefers-color-scheme: light)" />
+    <link rel="icon" type="image/png" href="/favicon-dark.png" media="(prefers-color-scheme: dark)" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SE 2025 D Variables — WFRC</title>
-    <meta name="description" content="Visualize Density, Diversity, Design, Destinations, Demographics, and Distance to Transit for H3 hexagons in the WFRC/MAG region." />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+    <title>Urban Form Explorer, Wasatch Front Regional Council</title>
+    <meta name="description" content="See activity density, land use, street connectivity, transit, destinations, income diversity and housing attainability across the Wasatch Front, one hexagon at a time." />
+    <meta name="theme-color" content="#10313f" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

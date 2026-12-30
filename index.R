@@ -5,7 +5,7 @@
 # Flow: fetch/cache remote data -> import SE 2025 -> expand the hex grid
 # into Tooele/Box Elder/Morgan/Cache Census Places with real USTM TAZ data ->
 # compute L9 D variables -> aggregate to L8 and recompute there -> export
-# gdb/pmtiles.
+# gdb/gpkg and the web app data.
 
 # ── Parameters ────────────────────────────────────────────────────────────────
 
@@ -163,7 +163,9 @@ build_neighbor_index <- function(hex_ids, weights) {
 
 # NAs in `values` are treated as 0 in the weighted sum.
 # Because edge weights are not redistributed, smoothed values near NA regions
-# or study-area boundaries are naturally pulled toward 0.
+# or study-area boundaries are naturally pulled toward 0. That suits counts and
+# scores. For an average such as income, divide by the smoothed weight of the
+# hexes that have a value, as in the Demographics section.
 smooth_by_neighbors <- function(hex_ids, values, neighbor_index) {
   val_map        <- setNames(values, hex_ids)
   idx            <- neighbor_index
@@ -481,6 +483,10 @@ se_hex <- sf::read_sf(
 hex_ids <- se_hex$hex_id
 hex_crs <- sf::st_crs(se_hex)
 
+# The hexagons are in Web Mercator, which stretches distances in Utah by about
+# 32%, so anything measured in miles is measured in UTM zone 12N instead.
+DISTANCE_CRS <- 26912L
+
 # Raw SE input columns — defined here (not just at L8, where they're also used
 # for aggregation) so the hex-grid-expansion section below can NA them out for
 # newly-added hexes with no TAZ data yet.
@@ -701,7 +707,7 @@ frequent_ids <- st_wd |>
 frequent_stops <- stops_txt |>
   dplyr::filter(stop_id %in% frequent_ids) |>
   sf::st_as_sf(coords = c("stop_lon", "stop_lat"), crs = 4326L) |>
-  sf::st_transform(hex_crs)
+  sf::st_transform(DISTANCE_CRS)
 
 # ── 1. Level-9 Pipeline ────────────────────────────────────────────────────────
 
@@ -789,7 +795,12 @@ demographics_raw <- tibble::tibble(hex_id = hex_ids) |>
   ) |>
   dplyr::mutate(estimate = dplyr::if_else(is.na(hh_weight) | hh_weight == 0, NA_real_, estimate)) |>
   dplyr::pull(estimate)
-demographics <- smooth_by_neighbors(hex_ids, demographics_raw, neighbor_index)
+# A place without households has no income, not an income of $0. So the blend is
+# divided by the weight of the hexes that have one. That also fills hexes without
+# their own figure from their neighbors, and leaves NA where no neighbor has one.
+income_weight <- smooth_by_neighbors(hex_ids, as.numeric(!is.na(demographics_raw)), neighbor_index)
+demographics  <- dplyr::if_else(income_weight > 0,
+  smooth_by_neighbors(hex_ids, demographics_raw, neighbor_index) / income_weight, NA_real_)
 
 ## Income Diversity — 3-tier min/max from B19001 household income distribution bins (L9)
 # Interpolate bin counts from BG polygons to hexes. extensive = TRUE because
@@ -859,7 +870,7 @@ attainability_index_raw <- (attain_mf_share_raw + attain_renter_afford_raw) / 2 
 attainability_index     <- (attain_mf_share + attain_renter_afford) / 2 * 100
 
 ## Distance to Transit
-centroids        <- sf::st_centroid(sf::st_geometry(se_hex))
+centroids        <- sf::st_transform(sf::st_centroid(sf::st_geometry(se_hex)), DISTANCE_CRS)
 dist_mat         <- sf::st_distance(centroids, frequent_stops)
 nearest_col      <- apply(dist_mat, 1L, which.min)
 transit_dist_raw <- as.numeric(dist_mat[cbind(seq_len(nrow(se_hex)), nearest_col)]) / 1609.34
@@ -1027,7 +1038,9 @@ demographics_raw_l8 <- tibble::tibble(hex_id = h8_ids) |>
   ) |>
   dplyr::mutate(estimate = dplyr::if_else(is.na(hh_weight) | hh_weight == 0, NA_real_, estimate)) |>
   dplyr::pull(estimate)
-demographics_l8 <- smooth_by_neighbors(h8_ids, demographics_raw_l8, neighbor_index_l8)
+income_weight_l8 <- smooth_by_neighbors(h8_ids, as.numeric(!is.na(demographics_raw_l8)), neighbor_index_l8)
+demographics_l8  <- dplyr::if_else(income_weight_l8 > 0,
+  smooth_by_neighbors(h8_ids, demographics_raw_l8, neighbor_index_l8) / income_weight_l8, NA_real_)
 
 ## Income Diversity (L8) — aggregate L9 bin counts to L8, then compute 3-tier diversity
 # Sum each bin column across L9 children into their L8 parent, then apply the
@@ -1077,7 +1090,7 @@ attainability_index_raw_l8 <- (attain_mf_share_raw_l8 + attain_renter_afford_raw
 attainability_index_l8     <- (attain_mf_share_l8 + attain_renter_afford_l8) / 2 * 100
 
 ## Distance to Transit (L8)
-centroids_l8        <- sf::st_centroid(sf::st_geometry(se_l8))
+centroids_l8        <- sf::st_transform(sf::st_centroid(sf::st_geometry(se_l8)), DISTANCE_CRS)
 dist_mat_l8         <- sf::st_distance(centroids_l8, frequent_stops)
 nearest_col_l8      <- apply(dist_mat_l8, 1L, which.min)
 transit_dist_raw_l8 <- as.numeric(dist_mat_l8[cbind(seq_len(nrow(se_l8)), nearest_col_l8)]) / 1609.34
@@ -1260,143 +1273,84 @@ setwd(old_wd)
 unlink(gdb_path, recursive = TRUE)
 
 # ── Web App Data Export ─────────────────────────────────────────────────────────
-# PMTiles for the map app; metadata.json carries Jenks breaks for the color scale.
+# The app blends neighbors itself so people can change the ring weights, so it
+# needs the unblended ingredients of every measure rather than finished values.
+# Ratios (mix, income mix, rental shares) are blended as counts and divided
+# afterwards, exactly as above, which is why their numerators and denominators
+# are exported here even though they are not columns of the published files.
+#
+# One gzipped file per level, read by _app/src/lib/data.ts:
+#   int32          length of the JSON header, in bytes
+#   JSON           n, places, counties, and the names of the float columns
+#   int32 x n x 5  hex_id as three 5-digit hex chunks, place index, county index
+#   float32 x n    one block per column, NaN where R has NA
 
 app_data_dir <- file.path(root, "_app", "public", "data")
 dir.create(app_data_dir, recursive = TRUE, showWarnings = FALSE)
 
-app_cols <- c(
-  "hex_id",
-  "density",      "density_raw",
-  "diversity",    "diversity_raw",
-  "design",       "design_raw",
-  "destinations", "destinations_raw",
-  "destinations_center",   "destinations_center_raw",
-  "destinations_health",   "destinations_health_raw",
-  "destinations_school",   "destinations_school_raw",
-  "destinations_grocery",  "destinations_grocery_raw",
-  "destinations_cityhall", "destinations_cityhall_raw",
-  "destinations_park",     "destinations_park_raw",
-  "destinations_ems",      "destinations_ems_raw",
-  "demographics",     "demographics_raw",
-  "transit_dist",     "transit_dist_raw",
-  "income_diversity", "income_diversity_raw",
-  "attain_mf_share",      "attain_mf_share_raw",
-  "attain_renter_afford", "attain_renter_afford_raw",
-  "attainability_index",  "attainability_index_raw"
-)
-
-# Raw SE counts (single value, no smoothed/raw pair) are explorable in the app
-# alongside the D variables. se_count_cols is defined in the L8 pipeline above.
-app_cols <- c(app_cols, se_count_cols)
-
-# Decimal precision per property group, applied before tiling — trims
-# property payload size with no visible effect (well beyond map color-scale
-# resolution). 0-1 ratio scores keep more digits than raw counts/dollars.
-round_cols_4 <- c("diversity", "diversity_raw",
-                   "destinations", "destinations_raw",
-                   "destinations_center",  "destinations_center_raw",
-                   "destinations_health",  "destinations_health_raw",
-                   "destinations_school",  "destinations_school_raw",
-                   "destinations_grocery", "destinations_grocery_raw",
-                   "destinations_cityhall", "destinations_cityhall_raw",
-                   "destinations_park",    "destinations_park_raw",
-                   "destinations_ems",     "destinations_ems_raw",
-                   "income_diversity", "income_diversity_raw",
-                   "attain_mf_share", "attain_mf_share_raw",
-                   "attain_renter_afford", "attain_renter_afford_raw")
-round_cols_2 <- c("density", "density_raw", "design", "design_raw",
-                   "transit_dist", "transit_dist_raw",
-                   "attainability_index", "attainability_index_raw")
-round_cols_0 <- c("demographics", "demographics_raw")
-round_cols_1 <- se_count_cols
-
-# Export PMTiles — viewport-aware tiles for faster web app loading.
-# freestiler uses a Rust backend; no external CLI needed on any OS.
-#
-# drop_rate/base_zoom thin the feature set at low zooms instead of tiling
-# every hex at full density from min_zoom up — L9/L8 are viewable standalone
-# (not just via the auto zoom-based crossfade) at any zoom via the level
-# toggle, so tiles still need *something* below their normal display range,
-# just not the full, individually-illegible hex set. base_zoom = max_zoom - 2
-# keeps full detail from roughly the zoom each level is actually legible at.
-export_pmtiles <- function(sf_obj, dest_path, min_zoom, max_zoom) {
-  sf_obj |>
-    sf::st_transform(4326L) |>
-    dplyr::select(dplyr::all_of(app_cols)) |>
-    dplyr::mutate(
-      dplyr::across(dplyr::any_of(round_cols_4), \(x) round(x, 4)),
-      dplyr::across(dplyr::any_of(round_cols_2), \(x) round(x, 2)),
-      dplyr::across(dplyr::any_of(round_cols_0), \(x) round(x, 0)),
-      dplyr::across(dplyr::any_of(round_cols_1), \(x) round(x, 1))
-    ) |>
-    freestiler::freestile(output = dest_path, layer_name = "hexes",
-                          min_zoom = min_zoom, max_zoom = max_zoom,
-                          drop_rate = 2.5, base_zoom = max_zoom - 2L)
+# Collapse the 16 income brackets into the three tiers the score compares.
+income_tiers <- function(bins) {
+  bins[is.na(bins) | bins < 0] <- 0
+  low_max <- income_tier_breaks["low_max"]
+  mid_max <- income_tier_breaks["mid_max"]
+  tibble::tibble(
+    income_low  = rowSums(bins[, seq_len(low_max), drop = FALSE]),
+    income_mid  = rowSums(bins[, seq(low_max + 1L, mid_max), drop = FALSE]),
+    income_high = rowSums(bins[, seq(mid_max + 1L, ncol(bins)), drop = FALSE])
+  )
 }
 
-export_pmtiles(se_hex, file.path(app_data_dir, "l9.pmtiles"), min_zoom = 6L,  max_zoom = 14L)
-export_pmtiles(se_l8,  file.path(app_data_dir, "l8.pmtiles"), min_zoom = 6L,  max_zoom = 13L)
-
-# Pre-compute Jenks breaks for each variable (combined smoothed + raw so both
-# map sides are on the same scale for honest visual comparison)
-N_BREAKS <- 9L
-
-# Fisher breaks + per-bin counts of the mapped values. `vals` is the pool the
-# breaks are fit on (smoothed + raw for D variables, so both swipe sides share a
-# scale); `mapped` is the series the histogram counts (what the map renders).
-break_stats <- function(vals, mapped) {
-  vals <- vals[!is.na(vals) & is.finite(vals)]
-  k    <- min(N_BREAKS, length(unique(vals)))
-  if (k < 2L) {
-    return(list(breaks = numeric(0), min = min(vals, na.rm = TRUE), max = max(vals, na.rm = TRUE), counts = integer(0)))
+export_app_data <- function(sf_obj, bins, hui_units, renters, dest_path) {
+  centers <- sf::st_centroid(sf::st_geometry(sf_obj))
+  # First polygon containing each hexagon center, NA outside every polygon
+  name_at <- function(polygons, field) {
+    hit <- sf::st_intersects(centers, sf::st_transform(polygons, sf::st_crs(sf_obj)))
+    polygons[[field]][vapply(hit, \(i) if (length(i)) i[1] else NA_integer_, integer(1))]
   }
-  brks <- classInt::classIntervals(vals, k, style = "fisher")$brks
-  mapped <- mapped[!is.na(mapped) & is.finite(mapped)]
-  bin_idx    <- .bincode(mapped, brks, right = TRUE, include.lowest = TRUE)
-  bin_counts <- tabulate(bin_idx, nbins = k)
-  list(
-    # I(unname()) strips H3-ID names and prevents auto_unbox on length-1 vectors
-    breaks = I(unname(round(brks[-c(1L, length(brks))], 8L))),
-    # Use actual data min/max rather than brks endpoints: classInt Fisher can
-    # produce boundary breaks slightly outside the data range.
-    min    = min(vals),
-    max    = max(vals),
-    counts = I(unname(as.integer(bin_counts)))
-  )
+  place        <- name_at(census_places, "NAME20")
+  county       <- name_at(utah_counties, "NAME")
+
+  values <- sf::st_drop_geometry(sf_obj) |>
+    # density_raw is only exported to mark hexagons without any SE data
+    dplyr::select(
+      dplyr::all_of(se_count_cols), density_raw, design_raw,
+      destinations_center_raw, destinations_health_raw, destinations_school_raw,
+      destinations_grocery_raw, destinations_cityhall_raw, destinations_park_raw,
+      destinations_ems_raw, demographics_raw, transit_dist_raw
+    ) |>
+    dplyr::bind_cols(
+      income_tiers(bins),
+      dplyr::select(hui_units, mf_units = mf_units_raw, total_units = total_units_raw),
+      dplyr::select(renters, renter_under30 = renter_under30_count, renter_total = renter_denom_count)
+    )
+
+  row_order    <- order(sf_obj$hex_id)
+  values       <- values[row_order, ]
+  ids          <- sf_obj$hex_id[row_order]
+  place_names  <- sort(unique(place[!is.na(place)]))
+  county_names <- sort(unique(county[!is.na(county)]))
+  zero_index   <- \(x, levels) dplyr::coalesce(match(x[row_order], levels) - 1L, -1L)
+
+  header <- charToRaw(enc2utf8(as.character(jsonlite::toJSON(
+    list(n = nrow(values), places = I(place_names), counties = I(county_names), columns = names(values)),
+    auto_unbox = TRUE
+  ))))
+  # Pad with spaces so the number blocks start on a 4-byte boundary
+  header <- c(header, rep(charToRaw(" "), (4L - length(header) %% 4L) %% 4L))
+
+  con <- gzfile(dest_path, "wb", compression = 9L)
+  on.exit(close(con))
+  writeBin(length(header), con, size = 4L, endian = "little")
+  writeBin(header, con)
+  for (start in c(1L, 6L, 11L)) {
+    writeBin(strtoi(substr(ids, start, start + 4L), 16L), con, size = 4L, endian = "little")
+  }
+  writeBin(zero_index(place, place_names), con, size = 4L, endian = "little")
+  writeBin(zero_index(county, county_names), con, size = 4L, endian = "little")
+  for (col in values) {
+    writeBin(dplyr::coalesce(as.double(col), NaN), con, size = 4L, endian = "little")
+  }
 }
 
-compute_level_breaks <- function(sf_obj) {
-  df <- sf::st_drop_geometry(sf_obj)
-
-  # D variables: pool smoothed + raw onto one scale (the histogram counts the
-  # smoothed series, which is what the left map renders).
-  paired_vars <- c(
-    "density", "diversity", "design",
-    "destinations",
-    "destinations_center", "destinations_health", "destinations_school",
-    "destinations_grocery", "destinations_cityhall", "destinations_park", "destinations_ems",
-    "demographics", "transit_dist", "income_diversity",
-    "attain_mf_share", "attain_renter_afford", "attainability_index"
-  )
-  paired <- purrr::map(purrr::set_names(paired_vars), \(v) {
-    vals <- c(df[[v]], df[[paste0(v, "_raw")]])
-    # Destination scores are logically [0, 1]; clamp any floating-point overshoot.
-    if (startsWith(v, "destinations")) vals <- pmax(0, pmin(1, vals))
-    break_stats(vals, df[[v]])
-  })
-
-  # Raw SE counts: single series (no raw/smoothed pair), so the scale and
-  # histogram come from one column.
-  counts <- purrr::map(purrr::set_names(se_count_cols), \(v) break_stats(df[[v]], df[[v]]))
-
-  c(paired, counts)
-}
-
-metadata <- list(
-  l9 = compute_level_breaks(se_hex),
-  l8 = compute_level_breaks(se_l8)
-)
-
-jsonlite::write_json(metadata, file.path(app_data_dir, "metadata.json"),
-  auto_unbox = TRUE, digits = 8)
+export_app_data(se_hex, bin_matrix,    hui_hex,    renter_hex,    file.path(app_data_dir, "l9.bin"))
+export_app_data(se_l8,  bin_matrix_l8, hui_hex_l8, renter_hex_l8, file.path(app_data_dir, "l8.bin"))

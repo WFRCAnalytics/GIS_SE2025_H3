@@ -1,68 +1,83 @@
-# SE 2025 D Variables — Interactive Web App
+# Urban Form Explorer
 
-Vite + React + TypeScript app that visualizes the six D variables (and seven Destinations sub-components) produced by `index.R` for the WFRC/MAG region, plus the raw SE inputs (population, households, residential units, and the full job-sector breakdown).
+The public map for the hexagon measures that `index.R` calculates for the WFRC/MAG region. People can view 32 variables, change how much the neighbors count, look at one hexagon, find places that fit several conditions, and export the result.
 
-## Tech stack
+Live at <https://wfrcanalytics.github.io/GIS_SE2025_H3/>.
 
-| Layer | Tool |
-|---|---|
-| Build | Vite 6 |
-| UI | React 19 + TypeScript |
-| Map | MapLibre GL JS |
-| Tile format | PMTiles (served from `public/`) |
-| Data | `metadata.json` (pre-computed breaks, also in `public/`) |
-| Deploy | GitHub Actions → GitHub Pages |
-
-## Development
+## Run it
 
 ```bash
 npm install
-npm run dev
+npm run dev      # http://localhost:5173/GIS_SE2025_H3/
+npm test         # compares the app's numbers with the published GeoPackage
+npm run build    # type check, then production build in dist/
+npm run preview  # serve the production build
+npm run basemap  # refresh the basemap styles from UGRC
+npm run check:python  # run the Python shown in the documentation
 ```
 
-The dev server runs at `http://localhost:5173`. PMTiles are loaded from `public/l9.pmtiles` and `public/l8.pmtiles` — regenerate these by re-running `index.R` in the parent project.
+Node 24 or newer is needed, because the tests use its built-in SQLite and TypeScript support.
 
-```bash
-npm run build   # production build → dist/
-npm run preview # preview the production build locally
-```
+## How it works
 
-## Key source files
+`index.R` writes one compressed file per hexagon size (`public/data/l9.bin`, `l8.bin`) with **unblended** counts only. The browser blends the neighbors, using the same formulas and the same order as `index.R`: blend the inputs first, then divide. With the default weights the result matches the published `_smoothed` columns, and `npm test` checks this for every variable at both sizes.
 
-| File | Purpose |
+| Part | Tool |
 |---|---|
-| `src/types.ts` | `DVariable` union type, `PopupData` interface |
-| `src/constants.ts` | `VARIABLE_CONFIGS` (label, palette, formatter, `single` flag), `VARIABLE_GROUPS` (dropdown/detail grouping) |
-| `src/hooks/useData.ts` | Loads `metadata.json`, selects Fisher break values, builds MapLibre color expression |
-| `src/App.tsx` | Root state: active variable, zoom, hovered hex, level mode |
-| `src/components/map/SwipeMap.tsx` | MapLibre swipe comparison (smoothed left / raw right); collapses to a single full-width map for single-value SE variables |
-| `src/components/map/HexInfoBox.tsx` | Hover panel showing all variable values for the focused hex, grouped |
-| `src/components/ui/VariableSelector.tsx` | Sidebar grouped dropdown (`<optgroup>` per variable group) |
-| `src/components/layout/Header.tsx` | Title bar with active variable label and documentation link |
+| Interface | Svelte 5, TypeScript, Vite |
+| Map | MapLibre GL JS with UGRC's vector Lite basemap, and its dark version |
+| Map layers | UGRC boundaries, and UTA routes and stops with ridership, read live when switched on |
+| Hexagons | One WebGL layer that recolors without rebuilding shapes |
+| Hexagon math | h3-js |
+| Exports | GDAL in WebAssembly (GeoPackage, geodatabase, shapefile), hyparquet-writer (GeoParquet), plain code (GeoJSON, CSV) |
 
-## Variables
+GDAL is about 40 MB unpacked, so it loads only when someone builds one of those three formats. DuckDB was tried first, but its browser build cannot write the GIS formats.
 
-The variable selector is a grouped dropdown organized into five `<optgroup>` sections (defined by `VARIABLE_GROUPS` in `src/constants.ts`):
+The full files with the default weights are not built here. Those buttons link to `_output/` on GitHub.
 
-- **D Variables** — `density`, `diversity`, `design`, `destinations`, `demographics`, `income_diversity`, `transit_dist`
-- **Destination Detail** — the 7 `destinations_*` sub-components (centers, health, schools, grocery, civic, parks, EMS)
-- **Socioeconomic** — `hhpop` (population), `households`, `residential_units`, `total_jobs`
-- **Jobs (Summary)** — `industrial_jobs`, `retail_jobs`, `office_jobs` (the 3-class summary model)
-- **Jobs by Sector** — the 8 detailed `jobs_*` sectors (accom/food, gov/edu, health, manufacturing, office, other, retail, wholesale)
+## Link to a view
 
-The first two groups (the **D variables**, marked with no `single` flag) each have a smoothed and a raw value, compared side-by-side with the MapLibre swipe control. The raw SE counts (`single: true`) have no smoothed/raw distinction, so selecting one **collapses the view to a single full-width map** — the swipe divider and Smoothed/Raw labels are hidden.
+Add any of these to the address: `?place=davis-county&show=transit&size=large&opacity=60&layers=roads,lines`
 
-Every variable is available at H3 level 8 (zoomed out) and level 9 (zoomed in). The level switches automatically at zoom 11 or can be locked in the sidebar.
+| Part | Values |
+|---|---|
+| `place` | A city (`provo`) or county (`davis-county`) |
+| `show` | A variable id from `src/lib/variables.ts` |
+| `size` | `large` or `small`, or the H3 level `8` or `9`. Left out, it follows the zoom |
+| `opacity` | 0 to 100 |
+| `layers` | Any of `roads,counties,cities,lines,stops` |
 
-## Adding a new variable
+## Where things are
 
-1. Add the variable ID to the `DVariable` union in `src/types.ts`
-2. Add the field(s) to the `PopupData` interface in `src/types.ts` — a smoothed + `_raw` pair for a D variable, or a single field for a raw count
-3. Add a `VariableConfig` entry to `VARIABLE_CONFIGS` in `src/constants.ts` (set `single: true` for a raw count with no swipe comparison)
-4. Add the variable ID to the relevant group in `VARIABLE_GROUPS` in `src/constants.ts`
-5. Extract the new field(s) in the `handleHexHover` callback in `src/App.tsx`
-6. Add the column to `app_cols` in `index.R` (raw counts are covered by `se_count_cols`) and rerun `index.R` to update the PMTiles and `metadata.json`
+| Path | What it holds |
+|---|---|
+| `src/lib/variables.ts` | Every variable: name, formula, unit, color classes |
+| `src/lib/blend.ts` | Neighbor blending, default weights, reach limits |
+| `src/lib/state.svelte.ts` | Shared state, and how it is stored in the page address |
+| `src/lib/area.ts` | City and county names used in links, and the area each covers |
+| `src/lib/hexLayer.ts` | The WebGL hexagon layer |
+| `src/lib/overlays.ts` | Roads, boundaries and transit layers, with their sources and styling |
+| `scripts/basemap.mjs` | Merges UGRC's styles into `public/basemap/`. Local streets go under the hexagons, main roads over them. Rerun it if highway shields go missing, because UGRC versions their address |
+| `src/lib/export.ts`, `public/export-worker.js` | File exports |
+| `src/components/` | Top bar, map, panels, Download page |
+| `src/methods/` | The documentation: worked examples, the code samples and the column dictionary |
+| `tests/parity.test.ts` | Checks against `_output/wfrc_se_2025_rtp23.gpkg` |
 
-## Deployment
+## Add a variable
 
-GitHub Actions (`.github/workflows/deploy.yml`) builds the app and deploys `dist/` to GitHub Pages on every push to `main`. PMTiles and `metadata.json` are committed to `public/` and served as static assets.
+1. Add its unblended columns to `export_app_data()` in `index.R` and rerun the script.
+2. Add an entry in `src/lib/variables.ts`, and its published columns in `src/methods/dictionary.ts`.
+3. Add its published column to `tests/parity.test.ts`.
+
+If you change a weight or constant at the top of `index.R`, change it in `src/lib/blend.ts` too. The tests fail until the two agree.
+
+## Things to know
+
+- **Transit distance is shown for each hexagon alone.** The published files also have a blended column, `transit_dist_smoothed`.
+- **Income averages only the hexagons that have a figure**, so it needs `average()` in `blend.ts` rather than `blend()`.
+- **Names on screen differ from the column names and ids.** For example "Housing attainability" is the id `rental` and the column `attainability_index_smoothed`. Links use the ids, so keep them.
+- **Address search uses UGRC's geocoder**, through their public [masquerade](https://github.com/agrc/masquerade) service, which needs no API key. It suggests addresses, places and ZIP codes while someone types. The service takes most of a second to answer, so the app asks once for a short start such as "350 n" and narrows that list itself. That short start, and sometimes the full text, is sent to UGRC. City names and hexagon IDs are matched in the browser.
+
+## Publish
+
+GitHub Actions tests, builds and publishes the app when a change to `_app/` reaches `main`. To host it at another path, change `base` in `vite.config.ts`.

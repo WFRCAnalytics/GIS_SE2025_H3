@@ -132,7 +132,7 @@ All source-level filters are applied as SQL `WHERE` clauses at read time via the
 
 **ACS variable:** `B19013_001` — Median Household Income in the Past 12 Months (in inflation-adjusted dollars), 2019–2023 ACS 5-year estimates, block-group geography.
 
-ACS 5-year median household income is interpolated from block-group polygons to H3 hexes using `tidycensus::interpolate_pw()`, with SE 2025 estimated household counts (from the same pipeline) as the areal weight. Using SE households keeps the interpolation internally consistent — a hex with more estimated households pulls more of an overlapping block group's income signal. Only populated hexes (`households > 0`) receive a value. Result is neighbor-smoothed.
+ACS 5-year median household income is interpolated from block-group polygons to H3 hexes using `tidycensus::interpolate_pw()`, with SE 2025 estimated household counts (from the same pipeline) as the areal weight. Using SE households keeps the interpolation internally consistent — a hex with more estimated households pulls more of an overlapping block group's income signal. Only populated hexes (`households > 0`) receive a raw value. Result is neighbor-smoothed. The blend averages only the hexes that have an income, so a hex without its own figure is filled from its neighbors, and it is blank only when none of them has one. Files generated before December 29, 2026 counted missing incomes as $0, so their smoothed values run low next to empty land.
 
 > **Note:** Interpolating median incomes via weighted averaging is a known statistical approximation (averaging medians is not strictly correct). Flagged for future revision.
 
@@ -228,7 +228,7 @@ Both components follow the project's standard smoothing principle: compute a hex
 
 **What it captures:** How accessible transit is on foot from a given location. Only **frequent** service is measured — infrequent buses running every hour are not a genuine travel alternative for most trips. Shorter distances indicate that transit is a viable option for daily travel.
 
-Nearest-neighbor distance (miles) from each hex centroid to a frequent UTA transit stop, neighbor-smoothed. A stop is classified as frequent if its weekday median headway is ≤ 15 minutes, or if it serves commuter or heavy rail (GTFS `route_type` 1 or 2).
+Nearest-neighbor distance (miles) from each hex centroid to a frequent UTA transit stop, neighbor-smoothed. A stop is classified as frequent if its weekday median headway is ≤ 15 minutes, or if it serves commuter or heavy rail (GTFS `route_type` 1 or 2). Distances are straight lines measured in UTM zone 12N; files generated before December 29, 2026 used Web Mercator and run about 32% too long.
 
 ---
 
@@ -284,12 +284,12 @@ Remote data is fetched once and cached locally as `.gpkg` files (full, unfiltere
 
 ```
 _data/
-  wfrc_se_2025_rtp23.gdb.zip     # Input SE data (not tracked by git)
+  wfrc_se_2025_rtp23.gdb.zip     # Input SE data
   ustm_20260805/                  # USTM SE 2025 TAZ data + shapefile (WF Model region expansion)
   remote/                         # Auto-created remote data cache
 _output/
   wfrc_se_2025_rtp23.gdb.zip     # Output with D variable columns appended
-_app/                              # Interactive visualization app (Vite + MapLibre)
+_app/                              # Urban Form Explorer, the public web map (Svelte + MapLibre)
 index.R                            # Main pipeline script
 compare_income_methods.R           # Diagnostic: compares two income interpolation methods
 D_VARIABLE_CALCULATIONS.md        # Detailed methodology specification
@@ -315,7 +315,7 @@ Open the project and source `index.R` (RStudio, Positron, or `Rscript index.R` f
 1. Fetch and cache all remote data (first run only — subsequent runs load from cache)
 2. Calculate all six D variables, seven Destinations sub-components, Income Diversity Index, and the Rental Housing Attainability Index at both H3 level 8 and level 9
 3. Export `_output/wfrc_se_2025_rtp23.gdb.zip` with all original SE columns (summed to L8 from L9 children) plus D variable columns
-4. Export PMTiles (`_app/public/data/l9.pmtiles`, `_app/public/data/l8.pmtiles`) and `_app/public/data/metadata.json` for the web app
+4. Export unblended values for the web app (`_app/public/data/l9.bin`, `_app/public/data/l8.bin`). The app blends the neighbors itself, so people can change the weights. See [`_app/README.md`](_app/README.md)
 
 ## Output columns
 
