@@ -16,7 +16,7 @@ Documents the calculation methodology for all D variables produced by `index.R`.
 7. D variable calculations (one section per variable)
 8. L9 output assembly
 9. L8 aggregation & calculations
-10. PMTiles + metadata export
+10. Web app data export
 ```
 
 Section headers in the script use `# ── Section Name ──────────────────────────────────────` style comments.
@@ -498,23 +498,7 @@ Nearest-neighbor distance (miles) from each hex centroid to a frequent UTA trans
 
 ## Classification Breaks
 
-Color classification for the web app uses **Fisher** (Fisher-Jenks natural breaks) via `classInt::classIntervals(..., style = "fisher")`. Jenks (`O(n²)`) was too slow on 66 k pooled L8+L9 values — Fisher produces equivalent breaks in a fraction of the time.
-
-Breaks are computed pooled across both L8 and L9 values for each variable, stored in `_app/public/metadata.json`, and consumed by the app's `useData` hook. The number of break classes adapts to the number of unique quantile values in the variable (some variables in sparse areas have fewer than 9 distinct breaks).
-
-Variables included in `metadata.json` (32 total) — the 17 D variables (the original 14 plus the 3 Attainability Index columns, all smoothed/raw paired) and the 15 raw SE counts:
-```
-density, diversity, design,
-destinations, destinations_center, destinations_health, destinations_school,
-destinations_grocery, destinations_cityhall, destinations_park, destinations_ems,
-demographics, income_diversity, transit_dist,
-attain_mf_share, attain_renter_afford, attainability_index,
-hhpop, households, residential_units, total_jobs,
-industrial_jobs, retail_jobs, office_jobs,
-jobs_accom_food, jobs_gov_edu, jobs_health, jobs_manuf,
-jobs_office, jobs_other, jobs_retail, jobs_wholesale
-```
-D variables (including the Attainability Index columns) pool their smoothed + raw values onto one Fisher scale (so both swipe sides share a scale); raw SE counts are each a single series (no smoothed/raw pair), so their scale and histogram come from one column.
+Color classes for the web app are set per variable in `_app/src/lib/variables.ts`. They are fixed round numbers (for example 1,000 / 2,000 / 3,000 / 5,000 / 8,000 / 12,000 for density), so a color keeps its meaning when someone changes the neighbor weights. Plain counts, which differ in scale between the two hexagon sizes, get their own classes at each size.
 
 ---
 
@@ -548,9 +532,11 @@ Each layer contains all original SE columns (the raw counts above) plus:
 
 ---
 
-## PMTiles & Metadata Export
+## Web App Data Export
 
-PMTiles are generated via the `freestiler` R package directly from the sf objects. The `metadata.json` file is written at the end of `index.R` with pre-computed Fisher break values for all 32 variables (see [Classification Breaks](#classification-breaks)) at both L8 and L9. Re-running `index.R` regenerates both PMTiles and metadata atomically.
+`export_app_data()` at the end of `index.R` writes `_app/public/data/l9.bin` and `l8.bin`. Each is a gzip file with a short JSON header, the hexagon IDs, a place and county for each hexagon, and one 32-bit float column per **unblended** input: SE counts, raw D values, three income group counts, multifamily and total units, and renter counts.
+
+The app blends the neighbors in the browser with the formulas in this document. `npm test` in `_app/` compares its default results with the `_smoothed` and `_raw` columns in `_output/wfrc_se_2025_rtp23.gpkg`.
 
 ---
 

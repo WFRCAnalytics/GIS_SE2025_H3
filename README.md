@@ -284,12 +284,12 @@ Remote data is fetched once and cached locally as `.gpkg` files (full, unfiltere
 
 ```
 _data/
-  wfrc_se_2025_rtp23.gdb.zip     # Input SE data (not tracked by git)
+  wfrc_se_2025_rtp23.gdb.zip     # Input SE data
   ustm_20260805/                  # USTM SE 2025 TAZ data + shapefile (WF Model region expansion)
   remote/                         # Auto-created remote data cache
 _output/
   wfrc_se_2025_rtp23.gdb.zip     # Output with D variable columns appended
-_app/                              # Interactive visualization app (Vite + MapLibre)
+_app/                              # Urban Form Explorer, the public web map (Svelte + MapLibre)
 index.R                            # Main pipeline script
 compare_income_methods.R           # Diagnostic: compares two income interpolation methods
 D_VARIABLE_CALCULATIONS.md        # Detailed methodology specification
@@ -315,7 +315,7 @@ Open the project and source `index.R` (RStudio, Positron, or `Rscript index.R` f
 1. Fetch and cache all remote data (first run only — subsequent runs load from cache)
 2. Calculate all six D variables, seven Destinations sub-components, Income Diversity Index, and the Rental Housing Attainability Index at both H3 level 8 and level 9
 3. Export `_output/wfrc_se_2025_rtp23.gdb.zip` with all original SE columns (summed to L8 from L9 children) plus D variable columns
-4. Export PMTiles (`_app/public/data/l9.pmtiles`, `_app/public/data/l8.pmtiles`) and `_app/public/data/metadata.json` for the web app
+4. Export unblended values for the web app (`_app/public/data/l9.bin`, `_app/public/data/l8.bin`). The app blends the neighbors itself, so people can change the weights. See [`_app/README.md`](_app/README.md)
 
 ## Output columns
 
