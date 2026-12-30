@@ -53,7 +53,7 @@
     {const { v, s, step } = $derived(setting(c.id))}
     {const fill = $derived(Math.min(100, Math.max(0, ((c.value - s.lo) / (s.hi - s.lo)) * 100)))}
     <div class="condition">
-      <div class="row">
+      <div class="row base">
         <label class="grow" for="c-{c.id}"><strong>{v.name}</strong></label>
         <span class="small muted">{n(left[k])} left</span>
         <button class="remove" aria-label="Remove {v.name.toLowerCase()}" onclick={() => app.conditions.splice(k, 1)}><X size={16} /></button>
@@ -97,7 +97,7 @@
   h1 { font-size: 25px; }
   .lead { margin-top: 4px; }
   .condition { border-top: 1px solid var(--line); padding-top: 9px; margin-bottom: -6px; }
-  .remove { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--text-2); }
+  .remove { display: grid; place-items: center; width: 26px; height: 26px; margin-right: -7px; align-self: center; border: 0; border-radius: 6px; background: none; color: var(--text-2); }
   .remove:hover { background: var(--field); }
   .side { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
   input { --accent: var(--teal); }

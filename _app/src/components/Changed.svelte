@@ -57,12 +57,12 @@
     <div><strong style:color="var(--fall)">{n(result.down)}</strong><span class="small muted">hexagons fall by {v.format(step / 2)} or more</span></div>
   </div>
   <table class="table">
-    <thead><tr><th>{v.name}</th><th>Default</th><th>Yours</th></tr></thead>
+    <thead><tr><th>{v.name}</th><th class="num">Default</th><th class="num">Yours</th></tr></thead>
     <tbody>
       {#each result.before as b, k (k)}
         <tr>
           <td><span class="swatch" style:background={colorOf(v, k === 0 ? -1e9 : app.scale.breaks[k - 1], app.scale.breaks)}></span>{label(k)}</td>
-          <td>{n(b)}</td><td><strong>{n(result.after[k])}</strong></td>
+          <td class="num">{n(b)}</td><td class="num"><strong>{n(result.after[k])}</strong></td>
         </tr>
       {/each}
     </tbody>
@@ -78,5 +78,6 @@
   h1 { font-size: 25px; }
   .lead { margin-top: 5px; }
   .counts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .counts .small { display: block; }
   .counts strong { display: block; font-size: 26px; line-height: 1.1; }
 </style>

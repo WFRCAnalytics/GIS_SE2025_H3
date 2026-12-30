@@ -111,8 +111,8 @@
                   <div class="rings">
                     <Rings {fades} size={112} />
                     <div class="scroll"><table class="table">
-                      <thead><tr><th>Ring</th>{#each s.rings as [c, h] (c)}<th>{h}</th>{/each}<th>Weight</th></tr></thead>
-                      <tbody>{#each ringRows(s.rings) as r, j (r.name)}<tr><th><span class="swatch" style:background="var(--teal)" style:opacity={fades[j]}></span>{r.name}</th>{#each r.cells as c, m (m)}<td>{c}</td>{/each}<td>{r.weight}</td></tr>{/each}</tbody>
+                      <thead><tr><th>Ring</th>{#each s.rings as [c, h] (c)}<th class="num">{h}</th>{/each}<th class="num">Weight</th></tr></thead>
+                      <tbody>{#each ringRows(s.rings) as r, j (r.name)}<tr><th><span class="swatch" style:background="var(--teal)" style:opacity={fades[j]}></span>{r.name}</th>{#each r.cells as c, m (m)}<td class="num">{c}</td>{/each}<td class="num">{r.weight}</td></tr>{/each}</tbody>
                     </table></div>
                   </div>
                   {#if topic.variableId}<button class="link-btn small" onclick={() => tryWeights(topic.variableId!)}>Try other weights on the map</button>{/if}
@@ -136,8 +136,8 @@
           <section><h2>Why count the neighbors</h2><p>A home on the edge of one hexagon is steps from the next. Counting only what is inside would make neighbors look unrelated.</p><p>So most measures blend in the rings around each hexagon, with less weight farther out.</p></section>
           <section>
             <h2>The default weights</h2>
-            <table class="table"><thead><tr><th>Ring</th><th>Small</th><th>Large</th></tr></thead>
-              <tbody>{#each DEFAULT_WEIGHTS.l9 as w, k (k)}<tr><th>{ringNames[k]}</th><td>{Math.round(w * 100)}%</td><td>{DEFAULT_WEIGHTS.l8[k] ? `${DEFAULT_WEIGHTS.l8[k] * 100}%` : 'Not used'}</td></tr>{/each}</tbody></table>
+            <table class="table"><thead><tr><th>Ring</th><th class="num">Small</th><th class="num">Large</th></tr></thead>
+              <tbody>{#each DEFAULT_WEIGHTS.l9 as w, k (k)}<tr><th>{ringNames[k]}</th><td class="num">{Math.round(w * 100)}%</td><td class="num">{DEFAULT_WEIGHTS.l8[k] ? `${DEFAULT_WEIGHTS.l8[k] * 100}%` : 'Not used'}</td></tr>{/each}</tbody></table>
             <p>Small hexagons reach about {(3 * RING_MILES.l9).toFixed(1)} mile, large ones {RING_MILES.l8.toFixed(1)}. These are a starting point, not a standard, and you can change them on the map.</p>
           </section>
           <section><h2>Blend first, then divide</h2><p>Shares and ratios are blended as counts, then divided once. Averaging finished percentages would let a hexagon with two homes count as much as one with two hundred.</p></section>
@@ -160,12 +160,13 @@
           <section><h2>Find places</h2><p>Set several conditions at once, then export the hexagons that meet them all.</p></section>
           <section><h2>Add map layers</h2><p>The layers button on the map switches roads, county lines, city limits, and transit lines and stops. Point at a route or stop to see its riders.</p></section>
           <section><h2>Share what you see</h2><p>The page address keeps your variable, weights, hexagon, layers and view. “Copy link” copies it.</p></section>
+          <section><h2>Take the data with you</h2><p>The Download page has the full files, and can build one for a single city or county in six formats.</p></section>
         </div>
       {:else}
         <div class="rebuild">
           <section>
             <h2>Run it in three steps</h2><p class="muted small">You need Git and R 4.6. Package versions are locked for you.</p>
-            <h3>1. Get the code and saved inputs</h3><CodeBlock code="git clone {REPO}.git" />
+            <h3>1. Get the code and saved inputs</h3><CodeBlock code="git clone {REPO}" />
             <h3>2. Open the project in R and install the same packages</h3><CodeBlock code="renv::restore()" />
             <h3>3. Run the script</h3><CodeBlock code={'source("index.R")'} />
             <p class="small muted">Source downloads are saved in the repository. You only need a free Census key to refresh the Census tables.</p>
@@ -192,7 +193,7 @@
 <style>
   .page { position: absolute; inset: 0; display: flex; background: var(--sheet); }
   nav { width: 232px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); padding: 20px 12px; }
-  nav .link-btn { margin: 0 8px 10px; }
+  nav .link-btn { margin: 0 12px 10px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li a { display: block; padding: 10px 12px; border-radius: 9px; color: var(--text); text-decoration: none; }
   nav a:hover { background: var(--field); }
@@ -200,7 +201,8 @@
   .jump { display: none; }
   article { flex: 1; min-width: 0; overflow-y: auto; padding: 32px 36px 0; display: flex; flex-direction: column; }
   article > * { width: 100%; max-width: 1140px; }
-  header { display: flex; align-items: flex-end; gap: 24px; padding-bottom: 22px; }
+  header { display: flex; align-items: flex-start; gap: 24px; padding-bottom: 22px; }
+  .show { align-self: flex-end; }
   h1 { font-size: 34px; }
   .lead { font-size: 17px; margin-top: 8px; max-width: 62ch; }
   .steps { list-style: none; margin: 0; padding: 0; }
@@ -247,6 +249,7 @@
     article { padding: 20px 20px 0; }
     header { flex-direction: column; align-items: flex-start; gap: 14px; }
     header > .grow { flex: none; }
+    .show { align-self: auto; }
     header > :global(svg) { display: none; }
     h1 { font-size: 27px; }
     .steps li, .steps li.coded { grid-template-columns: minmax(0, 1fr); gap: 10px; }

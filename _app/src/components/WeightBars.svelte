@@ -59,8 +59,8 @@
   .name { font-size: 12.5px; }
   .track { position: relative; width: 100%; background: var(--field); border-radius: 4px; }
   .track[role='slider'] { cursor: ns-resize; touch-action: none; }
-  .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--accent-bar); border-radius: 3px; }
+  .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--accent-bar); border-radius: 4px; }
   .fill.center { background: var(--accent); }
-  .grip { position: absolute; top: -4px; left: 50%; width: 18px; height: 8px; margin-left: -9px; border-radius: 4px; background: var(--sheet); border: 2.5px solid var(--accent); }
-  .default { position: absolute; left: 0; right: 0; border-top: 1.6px dashed var(--text); pointer-events: none; }
+  .grip { position: absolute; z-index: 1; top: -4px; left: 50%; width: 18px; height: 8px; margin-left: -9px; border-radius: 4px; background: var(--sheet); border: 2.5px solid var(--accent); }
+  .default { position: absolute; left: 0; right: 0; margin-bottom: -0.8px; border-top: 1.6px dashed var(--text); pointer-events: none; }
 </style>

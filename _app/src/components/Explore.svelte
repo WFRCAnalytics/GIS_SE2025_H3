@@ -92,10 +92,10 @@
 
 <style>
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .tiles button { height: 64px; border: 0; border-radius: 11px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--text-2); background: var(--field); }
+  .tiles button { height: 64px; border: 0; border-radius: 10px; padding: 3px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; line-height: 1.2; font-weight: 600; color: var(--text-2); background: var(--field); }
   .tiles button:hover { background: var(--field-2); }
   .tiles button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
-  .more { min-height: 38px; padding: 0 13px; margin-top: -6px; justify-content: space-between; font-size: 14.5px; }
+  .more { min-height: 38px; padding: 0 9px 0 13px; margin-top: -8px; justify-content: space-between; font-size: 14.5px; }
   .more.chosen { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .group { border-top: 1px solid var(--line); padding-top: 9px; margin-top: -5px; }
   .group h2 { font-size: 15px; margin-bottom: 2px; }

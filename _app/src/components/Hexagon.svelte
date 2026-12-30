@@ -72,7 +72,7 @@
 
 <style>
   .sub { margin-top: 3px; }
-  .id { font-family: var(--mono); font-size: 12.5px; }
+  .id { font-family: var(--mono); font-size: 12.5px; font-variant-ligatures: none; }
   .rows { border-top: 1px solid var(--line); }
   .rows button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 0; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
   .rows button:hover { background: var(--field); }
@@ -81,9 +81,8 @@
   .right { align-items: flex-end; }
   .value { font-size: 17px; }
   .strip { position: relative; width: 122px; height: 14px; margin-right: 7px; }
-  .strip::before { content: ''; position: absolute; inset: 6px 0 auto; height: 2px; background: var(--line-strong); }
+  .strip::before { content: ''; position: absolute; inset: 6px -7px auto; height: 2px; border-radius: 1px; background: var(--line-strong); }
   .strip::after { content: ''; position: absolute; left: 50%; top: 2px; width: 1px; height: 10px; background: var(--muted); }
   .strip span { position: absolute; z-index: 1; top: 0; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--accent); }
   .group { font-size: 15px; margin-bottom: 4px; }
-  .num { text-align: right !important; padding-right: 0 !important; }
 </style>

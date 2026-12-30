@@ -34,7 +34,7 @@
 
 <style>
   .layers { position: absolute; z-index: 6; top: 106px; right: 10px; }
-  .open { display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 11px; background: var(--sheet); color: var(--text); box-shadow: var(--shadow); }
+  .open { display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 12px; background: var(--sheet); color: var(--text); box-shadow: var(--shadow); }
   .open:hover, .open[aria-expanded='true'] { background: var(--accent-soft); }
   .menu { position: absolute; top: 0; right: 52px; width: 250px; max-height: calc(100dvh - 200px); overflow-y: auto; background: var(--sheet); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 16px; }
   h2 { font-size: 16px; margin-bottom: 4px; }

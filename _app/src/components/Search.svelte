@@ -92,20 +92,20 @@
 <style>
   .opener { display: none; }
   .search { position: relative; flex: 1 1 0; max-width: 500px; margin: 0 auto; }
-  form { display: flex; align-items: center; gap: 10px; height: 42px; background: var(--frame-field); border-radius: 12px; padding: 0 6px 0 14px; color: var(--frame-text); }
+  form { display: flex; align-items: center; gap: 10px; height: 40px; background: var(--frame-field); border-radius: 10px; padding: 0 6px 0 14px; color: var(--frame-text); }
   form:focus-within { outline: 2px solid #fff; }
   input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: #fff; outline: 0; }
   input::placeholder { color: var(--frame-text); opacity: 1; }
   form button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; background: none; color: inherit; }
-  .results { position: absolute; z-index: 30; top: 48px; left: 0; right: 0; background: var(--sheet); color: var(--text); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; --accent: var(--text-2); }
+  .results { position: absolute; z-index: 30; top: 46px; left: 0; right: 0; background: var(--sheet); color: var(--text); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; --accent: var(--text-2); }
   ul { list-style: none; margin: 0; padding: 0; }
-  li button { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; border-radius: 9px; background: none; padding: 8px 10px; text-align: left; }
+  li button { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; border-radius: 8px; background: none; padding: 8px 10px; text-align: left; }
   li button:hover, li button:focus-visible { background: var(--field); }
   li span { display: flex; flex-direction: column; line-height: 1.3; }
   .results p:not(:empty) { padding: 8px 10px; }
   @media (max-width: 760px) {
     .opener { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; border: 0; background: none; color: #fff; }
     .search { display: none; }
-    .search.expanded { display: block; position: absolute; z-index: 30; top: 7px; left: 8px; right: 8px; max-width: none; }
+    .search.expanded { display: block; position: absolute; z-index: 30; top: 8px; left: 8px; right: 8px; max-width: none; }
   }
 </style>

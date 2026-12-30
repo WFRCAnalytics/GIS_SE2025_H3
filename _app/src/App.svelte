@@ -105,6 +105,6 @@
   .notice { max-width: 460px; margin: 18vh auto; padding: 0 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
   @media (max-width: 760px) {
     .map-page { flex-direction: column-reverse; }
-    .side { width: auto; height: 56%; border-right: 0; border-radius: 18px 18px 0 0; margin-top: -18px; background: var(--sheet); position: relative; z-index: 2; box-shadow: 0 -6px 24px rgb(8 25 33 / 0.16); }
+    .side { width: auto; height: 56%; border-right: 0; border-radius: 22px 22px 0 0; margin-top: -22px; background: var(--sheet); position: relative; z-index: 2; box-shadow: 0 -6px 24px rgb(8 25 33 / 0.16); }
   }
 </style>

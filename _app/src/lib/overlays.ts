@@ -161,8 +161,8 @@ function addBadge(m: MapLibreMap, id: string, text: string, color: string, ink: 
   g.stroke();
   g.fillStyle = ink;
   g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(text, w / 2, h / 2 + 1.2 * scale);
+  // Overpass capitals and figures are 0.7em tall, so this centers them exactly
+  g.fillText(text, w / 2, h / 2 + 0.35 * 12 * scale);
   m.addImage(id, g.getImageData(0, 0, w, h), { pixelRatio: scale });
 }
 

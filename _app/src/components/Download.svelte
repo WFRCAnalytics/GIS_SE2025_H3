@@ -62,7 +62,7 @@
 
   const code = $derived(
     language === 'r'
-      ? `hex <- sf::read_sf(\n  paste0("/vsicurl/https://github.com/WFRCAnalytics/",\n         "GIS_SE2025_H3/raw/main/_output/${FILE}.gpkg"),\n  layer = "${FILE}_l9")`
+      ? `hex <- sf::read_sf(\n  paste0("/vsicurl/https://github.com/WFRCAnalytics/",\n    "GIS_SE2025_H3/raw/main/_output/${FILE}.gpkg"),\n  layer = "${FILE}_l9")`
       : `import geopandas as gpd\n\nhex = gpd.read_file(\n    "https://github.com/WFRCAnalytics/GIS_SE2025_H3/"\n    "raw/main/_output/${FILE}.gpkg",\n    layer="${FILE}_l9")`,
   );
 </script>
@@ -74,7 +74,7 @@
     <p>Both files hold the same data and come straight from GitHub.</p>
     {#each files as f (f.file)}
       <div class="rule">
-        <div class="row"><h2 class="grow">{f.name}</h2><strong>{f.size}</strong></div>
+        <div class="row base"><h2 class="grow">{f.name}</h2><strong>{f.size}</strong></div>
         <p>{f.about}</p>
         <div class="row buttons">
           <a class="btn" href={rawFile(f.file)}>{f.button}</a>
@@ -129,10 +129,10 @@
       <div>
         <h2>Two layers inside</h2>
         <table class="table">
-          <thead><tr><th>Layer</th><th>Hexagons</th><th>Each covers</th></tr></thead>
+          <thead><tr><th>Layer</th><th class="num">Hexagons</th><th class="num">Each covers</th></tr></thead>
           <tbody>
-            <tr><th>Small, H3 level 9</th><td>{app.levels.l9?.data.n.toLocaleString('en-US')}</td><td>0.04 sq mi</td></tr>
-            <tr><th>Large, H3 level 8</th><td>{app.levels.l8?.data.n.toLocaleString('en-US')}</td><td>0.28 sq mi</td></tr>
+            <tr><th>Small, H3 level 9</th><td class="num">{app.levels.l9?.data.n.toLocaleString('en-US')}</td><td class="num">0.04 sq mi</td></tr>
+            <tr><th>Large, H3 level 8</th><td class="num">{app.levels.l8?.data.n.toLocaleString('en-US')}</td><td class="num">0.28 sq mi</td></tr>
           </tbody>
         </table>
         <p class="small muted">The small layer also keeps <code>Shape_Length</code> and <code>Shape_Area</code> from its source file.</p>

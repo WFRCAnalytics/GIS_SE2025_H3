@@ -1,5 +1,4 @@
-import '@fontsource-variable/overpass';
-import '@fontsource-variable/overpass-mono';
+import './fonts.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './app.css';
 import { mount } from 'svelte';

@@ -50,11 +50,11 @@
     <input id="reach" type="range" min="0" {max} step="1" value={rings} style:--fill="{(rings / max) * 100}%" oninput={(e) => app.setWeights(taper(+e.currentTarget.value))} />
   </div>
   <div>
-    <div class="row caption"><strong class="grow">Weight of each ring</strong><span class="small muted">Dashes show the default</span></div>
+    <div class="row base caption"><strong class="grow">Weight of each ring</strong><span class="small muted">Dashes show the default</span></div>
     <WeightBars weights={w} slots={max + 1} height={104} defaults={usual} onchange={(k, value) => app.setWeights(setWeight(w, k, value))} />
   </div>
   <div class="rule">
-    <div class="row caption"><strong class="grow">Residents by {v.name.toLowerCase()}</strong><span class="small muted">Line shows the default</span></div>
+    <div class="row base caption"><strong class="grow">Residents by {v.name.toLowerCase()}</strong><span class="small muted">Line shows the default</span></div>
     <Histogram bins={app.histogram} over={app.defaultHistogram} scale={app.scale} variable={v} height={80} label="Residents by {v.name.toLowerCase()} with these weights, with the default as a line" />
   </div>
   <p class="rule now">
@@ -75,7 +75,7 @@
   .presets { gap: 8px; }
   .presets .seg button { padding: 0 4px; font-size: 13.5px; }
   .caption { margin-bottom: 6px; }
-  .now { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+  .now { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 5px; }
   .now strong:first-child { flex: 1; }
   .value { font-size: 17px; color: var(--accent); }
 </style>

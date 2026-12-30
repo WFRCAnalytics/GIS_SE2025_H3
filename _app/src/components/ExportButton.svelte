@@ -40,8 +40,8 @@
 
 <style>
   .export { position: relative; }
-  .menu { position: absolute; z-index: 10; bottom: calc(100% + 6px); left: 0; width: 250px; background: var(--sheet); border-radius: 12px; box-shadow: var(--shadow); border: 1px solid var(--line); padding: 6px; }
-  .menu button { display: flex; justify-content: space-between; align-items: baseline; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; text-align: left; }
+  .menu { position: absolute; z-index: 10; bottom: calc(100% + 6px); left: 0; width: 250px; background: var(--sheet); border-radius: 14px; box-shadow: var(--shadow); border: 1px solid var(--line); padding: 6px; }
+  .menu button { display: flex; justify-content: space-between; align-items: baseline; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 7px; background: none; text-align: left; }
   .menu button:hover, .menu button:focus-visible { background: var(--field); }
   .menu p { padding: 6px 10px 4px; border-top: 1px solid var(--line); margin-top: 4px; }
 </style>
