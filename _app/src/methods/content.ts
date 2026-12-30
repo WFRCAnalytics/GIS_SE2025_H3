@@ -1,4 +1,4 @@
-// The Methods pages. Every worked number is computed from the same data the map
+// The documentation pages. Every worked number is computed from the same data the map
 // uses, for one real hexagon, so the text cannot drift from the results.
 
 import { DEFAULT_WEIGHTS, HEX_AREA, JOBS_PER_HOUSEHOLD, type Blender } from '../lib/blend';
@@ -64,6 +64,7 @@ export function topics(b: Blender): Topic[] {
 
   return [
     { id: 'start', menu: 'Start here', title: 'Eight ways to describe a place', lead: 'We divide the region into equal hexagons and ask the same eight questions of each one. Most answers include the neighbors, because daily life crosses the lines.' },
+    { id: 'help', menu: 'Using the map', title: 'Using the map', lead: 'A few things worth knowing before you start.' },
     { id: 'hexagons', menu: 'Why hexagons', title: 'Why hexagons, and why count the neighbors?', lead: 'Hexagons are all the same size, so places can be compared fairly. City limits and Census tracts are not.' },
     {
       id: 'density', menu: 'Density', variableId: 'density', title: 'How many homes and jobs are nearby?',
@@ -145,6 +146,5 @@ export function topics(b: Blender): Topic[] {
     },
     { id: 'limits', menu: 'Limits to know', title: 'What these numbers cannot tell you', lead: 'The measures describe places. They do not grade them, and a low value is not a bad neighborhood.' },
     { id: 'rebuild', menu: 'Rebuild it yourself', title: 'Rebuild it yourself', lead: 'Every input, setting and line of code is public. One R script takes the source data to the finished map and files.' },
-    { id: 'help', menu: 'Using the map', title: 'Using the map', lead: 'A few things worth knowing before you start.' },
   ];
 }

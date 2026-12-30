@@ -3,7 +3,7 @@
   import { X } from '@lucide/svelte';
   import { app } from '../lib/state.svelte';
   import { VARIABLES, variable } from '../lib/variables';
-  import CopyLink from './CopyLink.svelte';
+  import ShareView from './ShareView.svelte';
   import ExportButton from './ExportButton.svelte';
   import Modes from './Modes.svelte';
 
@@ -89,7 +89,7 @@
   {/if}
   <div class="actions">
     <ExportButton label="Export matches" name="urban_form_matches" rows={() => rows} disabled={!rows.length} />
-    <CopyLink />
+    <ShareView />
   </div>
 </div>
 

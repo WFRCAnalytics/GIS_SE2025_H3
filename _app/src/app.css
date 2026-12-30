@@ -112,6 +112,8 @@ svg { flex: none; }
 
 .panel { display: flex; flex-direction: column; gap: 14px; padding: 20px; min-height: 100%; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 6px; }
+/* Two buttons fit one row of the panel */
+.actions > .btn, .actions > .btn2, .actions > * > .btn, .actions > * > .btn2 { padding-inline: 12px; }
 
 .table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.35; }
 .table th, .table td { text-align: left; padding: 8px 14px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; font-weight: 400; }

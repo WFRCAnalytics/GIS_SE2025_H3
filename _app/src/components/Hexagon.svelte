@@ -5,7 +5,7 @@
   import { placeName, rankAmongHomes } from '../lib/ranking.svelte';
   import { app } from '../lib/state.svelte';
   import { MEASURES, MORE_GROUPS } from '../lib/variables';
-  import CopyLink from './CopyLink.svelte';
+  import ShareView from './ShareView.svelte';
 
   let all = $state(false);
   const i = $derived(app.hexagonIndex);
@@ -64,7 +64,7 @@
       {/each}
     {/if}
     <div class="actions">
-      <CopyLink primary />
+      <ShareView primary />
       <button class="btn2" onclick={print}><FileText size={18} />One-page PDF</button>
     </div>
   {/if}

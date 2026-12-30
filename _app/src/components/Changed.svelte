@@ -3,7 +3,7 @@
   import { DEFAULT_WEIGHTS } from '../lib/blend';
   import { app } from '../lib/state.svelte';
   import { classOf, colorOf } from '../lib/variables';
-  import CopyLink from './CopyLink.svelte';
+  import ShareView from './ShareView.svelte';
   import ExportButton from './ExportButton.svelte';
 
   const v = $derived(app.variable);
@@ -70,7 +70,7 @@
   <p class="small muted">Counts are {app.level === 'l9' ? 'small' : 'large'} hexagons. In all, {n(result.moved)} of {n(result.known)} move to a different color on the map.</p>
   <div class="actions">
     <ExportButton label="Export" name="urban_form_custom_weights" rows={() => Array.from({ length: app.blender.data.n }, (_, i) => i)} />
-    <CopyLink />
+    <ShareView />
   </div>
 </div>
 

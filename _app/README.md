@@ -13,7 +13,7 @@ npm test         # compares the app's numbers with the published GeoPackage
 npm run build    # type check, then production build in dist/
 npm run preview  # serve the production build
 npm run basemap  # refresh the basemap styles from UGRC
-npm run check:python  # run the Python shown on the Methods pages
+npm run check:python  # run the Python shown in the documentation
 ```
 
 Node 24 or newer is needed, because the tests use its built-in SQLite and TypeScript support.
@@ -60,7 +60,7 @@ Add any of these to the address: `?place=davis-county&show=transit&size=large&op
 | `scripts/basemap.mjs` | Merges UGRC's styles into `public/basemap/`. Local streets go under the hexagons, main roads over them. Rerun it if highway shields go missing, because UGRC versions their address |
 | `src/lib/export.ts`, `public/export-worker.js` | File exports |
 | `src/components/` | Top bar, map, panels, Download page |
-| `src/methods/` | Methods pages, the worked examples, the code samples and the column dictionary |
+| `src/methods/` | The documentation: worked examples, the code samples and the column dictionary |
 | `tests/parity.test.ts` | Checks against `_output/wfrc_se_2025_rtp23.gpkg` |
 
 ## Add a variable
@@ -74,7 +74,7 @@ If you change a weight or constant at the top of `index.R`, change it in `src/li
 ## Things to know
 
 - **Income and transit distance are shown for each hexagon alone.** The published `demographics_smoothed` counts neighbors without an income figure as zero dollars, which pulls values down beside empty land. The app does not repeat that.
-- **Transit distances run about 32% too long.** `index.R` measures them in the hexagons' Web Mercator projection, which stretches Utah. The app shows the published values and says so on the Methods pages.
+- **Transit distances run about 32% too long.** `index.R` measures them in the hexagons' Web Mercator projection, which stretches Utah. The app shows the published values and says so in the documentation.
 - **Address search uses OpenStreetMap's Nominatim service**, and only when someone asks for it. City names and hexagon IDs are matched in the browser.
 
 ## Publish

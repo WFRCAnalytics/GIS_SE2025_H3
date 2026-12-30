@@ -5,7 +5,7 @@
   const tabs = [
     { name: 'Explore', icon: Map, page: 'map' as Page, find: false },
     { name: 'Find', icon: ListFilter, page: 'map' as Page, find: true },
-    { name: 'Methods', icon: BookOpen, page: 'methods' as Page, find: false },
+    { name: 'Docs', icon: BookOpen, page: 'methods' as Page, find: false },
     { name: 'Download', icon: Download, page: 'download' as Page, find: false },
   ];
   const isOn = (t: (typeof tabs)[number]) => app.page === t.page && (t.page !== 'map' || t.find === (app.panel === 'find'));

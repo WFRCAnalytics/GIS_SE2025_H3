@@ -1,4 +1,4 @@
-// The Python shown on the Methods pages, one list of steps per measure.
+// The Python shown in the documentation, one list of steps per measure.
 // scripts/check_python.py runs exactly this code against the published file.
 
 const LOAD = `# pip install geopandas h3

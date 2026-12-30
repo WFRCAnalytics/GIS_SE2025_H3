@@ -2,7 +2,7 @@
   import { ArrowLeft, RotateCcw } from '@lucide/svelte';
   import { DEFAULT_WEIGHTS, MAX_RINGS, RING_MILES, sameWeights, setWeight, taper } from '../lib/blend';
   import { app } from '../lib/state.svelte';
-  import CopyLink from './CopyLink.svelte';
+  import ShareView from './ShareView.svelte';
   import Histogram from './Histogram.svelte';
   import WeightBars from './WeightBars.svelte';
 
@@ -65,7 +65,7 @@
   {#if app.level === 'l8'}<p class="small muted">These weights are for large hexagons. Small hexagons keep their own.</p>{/if}
   <div class="actions">
     <button class="btn" disabled={!app.custom} onclick={() => (app.panel = 'changed')}>See what changed</button>
-    <CopyLink />
+    <ShareView />
   </div>
 </div>
 
