@@ -65,7 +65,11 @@
         label="Chart of {people} by {v.name.toLowerCase()}. Half are {v.reversed ? 'within' : 'above'} {amount(app.median)}." />
       <p class="small note">
         {#if app.range}
-          Showing {v.format(app.range[0])} {app.range[1] >= app.scale.hi && v.unit !== 'of 1.00' ? 'or more' : `to ${v.format(app.range[1])}`}.
+          {#if app.scale.lo > 0 && app.range[0] <= app.scale.lo}
+            Showing {app.range[1] >= app.scale.hi ? 'every value' : `up to ${v.format(app.range[1])}`}.
+          {:else}
+            Showing {v.format(app.range[0])} {app.range[1] >= app.scale.hi && v.unit !== 'of 1.00' ? 'or more' : `to ${v.format(app.range[1])}`}.
+          {/if}
         {:else if v.kind === 'count'}
           Half of {people} are in hexagons with more than <strong>{amount(app.median)}</strong>.
         {:else}
