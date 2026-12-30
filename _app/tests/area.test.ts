@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { cellToLatLng } from 'h3-js';
 import { areaBounds, slug } from '../src/lib/area.ts';
 import { parseLevel } from '../src/lib/data.ts';
 
@@ -20,4 +21,15 @@ test('a county and a city that share a name differ', () => {
 test('names are forgiving, and unknown ones are refused', () => {
   assert.deepEqual(areaBounds('Salt Lake City', data), areaBounds('salt-lake-city', data));
   assert.equal(areaBounds('atlantis', data), undefined);
+});
+test('a county is shown whole, not only where it has hexagons', () => {
+  const boxes = data.counties.map((c) => areaBounds(`${c} County`, data)!);
+  data.ids.forEach((id, i) => {
+    if (data.county[i] < 0) return;
+    const [lat, lng] = cellToLatLng(id);
+    const [west, south, east, north] = boxes[data.county[i]];
+    assert.ok(lng > west - 0.01 && lng < east + 0.01 && lat > south - 0.01 && lat < north + 0.01, id);
+  });
+  // Up to the crest of the Wasatch, well past the last homes
+  assert.ok(areaBounds('salt-lake-county', data)![2] > -111.56);
 });
