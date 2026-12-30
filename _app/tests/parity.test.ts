@@ -6,8 +6,10 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { Blender, DEFAULT_WEIGHTS, MAX_RINGS, setWeight, taper } from '../src/lib/blend.ts';
+import { cellArea, cellToLatLng, greatCircleDistance, gridDisk } from 'h3-js';
+import { Blender, DEFAULT_WEIGHTS, HEX_AREA, MAX_RINGS, RING_MILES, setWeight, taper } from '../src/lib/blend.ts';
 import { LEVELS, parseLevel } from '../src/lib/data.ts';
+import { INCOME_COLUMNS } from '../src/lib/income.ts';
 import { VARIABLES } from '../src/lib/variables.ts';
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
@@ -49,6 +51,15 @@ for (const id of LEVELS) {
   for (const c of ['income_low', 'income_mid', 'income_high', 'mf_units', 'total_units', 'renter_under30', 'renter_total'])
     compare(c, c, data.columns.get(c)!);
 
+  test(`${id} area and ring distance are those of the region's hexagons`, () => {
+    const middle = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1];
+    const near = (used: number, real: number) => assert.ok(Math.abs(used / real - 1) < 0.005, `${used} is not close to ${real}`);
+    const MILE = 1609.344;
+    near(HEX_AREA[id], middle(data.ids.map((h) => cellArea(h, 'm2') / MILE ** 2)));
+    // Neighbors are not all equally far, so this takes the average of the six
+    near(RING_MILES[id], middle(data.ids.map((h) => gridDisk(h, 1).reduce((s, n) => s + greatCircleDistance(cellToLatLng(h), cellToLatLng(n), 'm'), 0) / 6 / MILE)));
+  });
+
   test(`${id} wider reach keeps the inner rings the same`, () => {
     const before = blender.blend('total_jobs', DEFAULT_WEIGHTS[id]);
     blender.blend('total_jobs', taper(MAX_RINGS[id]));
@@ -76,6 +87,22 @@ test('the data dictionary lists exactly the published columns', async () => {
     const columns = db.prepare(`PRAGMA table_info("wfrc_se_2025_rtp23_${level}")`).all().map((c) => c.name as string);
     assert.deepEqual(DICTIONARY.map((d) => d.field).sort(), columns.filter((c) => !skip.includes(c)).sort());
   }
+});
+
+test('the income limits in the text are the ones index.R used', () => {
+  const census = new DatabaseSync(at('../../_data/remote/demographics/bg_income_dist.gpkg'), { readOnly: true });
+  const { name } = census.prepare('SELECT table_name AS name FROM gpkg_contents').get() as { name: string };
+  const share = (from: DatabaseSync, table: string, parts: string[]) => {
+    const row = from.prepare(`SELECT ${parts.map((p, i) => `sum(${p}) AS v${i}`).join(', ')} FROM "${table}"`).get()!;
+    const sums = Object.values(row) as number[];
+    return sums.map((v) => v / sums.reduce((a, b) => a + b, 0));
+  };
+  const columns = Object.values(INCOME_COLUMNS).map(([first, last]) =>
+    Array.from({ length: last - first + 1 }, (_, k) => `"B19001_${String(first + k).padStart(3, '0')}"`).join(' + '));
+  const expected = share(census, name, columns);
+  const published = share(db, 'wfrc_se_2025_rtp23_l9', ['income_low', 'income_mid', 'income_high']);
+  // Moving a limit by one bracket shifts a share by far more than the homes lost outside the grid
+  published.forEach((p, i) => assert.ok(Math.abs(p - expected[i]) < 0.01, `group ${i + 1} holds ${p}, but its limits give ${expected[i]}`));
 });
 
 test('shapefile field names are short and unique', () => {

@@ -1,5 +1,7 @@
 // The columns of the published GeoPackage and geodatabase.
 
+import { INCOME_RANGES } from '../lib/income.ts';
+
 export interface Field {
   field: string;
   meaning: string;
@@ -43,9 +45,9 @@ export const DICTIONARY: Field[] = [
   ...amenity('cityhall', 'Has a city hall or county office'),
   ...amenity('park', 'Touches a park'),
   ...amenity('ems', 'Has an ambulance station'),
-  count('income_low', 'Households with lower income, under $60,000', 'households'),
-  count('income_mid', 'Households with middle income, $60,000 to $125,000', 'households'),
-  count('income_high', 'Households with higher income, $125,000 or more', 'households'),
+  count('income_low', `Households with lower income, ${INCOME_RANGES.low}`, 'households'),
+  count('income_mid', `Households with middle income, ${INCOME_RANGES.mid}`, 'households'),
+  count('income_high', `Households with higher income, ${INCOME_RANGES.high}`, 'households'),
   count('mf_units', 'Apartments in the housing inventory', 'homes'),
   count('total_units', 'All homes in the housing inventory', 'homes'),
   count('renter_under30', 'Renters paying under 30% of income', 'households', 'No Census figure'),
