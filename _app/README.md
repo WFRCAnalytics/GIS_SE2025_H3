@@ -44,7 +44,7 @@ The full files with the default weights are not built here. Those buttons link t
 | `src/lib/state.svelte.ts` | Shared state, and how it is stored in the page address |
 | `src/lib/hexLayer.ts` | The WebGL hexagon layer |
 | `src/lib/overlays.ts` | Roads, boundaries and transit layers, with their sources and styling |
-| `scripts/basemap.mjs` | Merges UGRC's styles into `public/basemap/`, leaving room for the hexagons under the roads |
+| `scripts/basemap.mjs` | Merges UGRC's styles into `public/basemap/`. Local streets go under the hexagons, main roads over them. Rerun it if highway shields go missing, because UGRC versions their address |
 | `src/lib/export.ts`, `public/export-worker.js` | File exports |
 | `src/components/` | Top bar, map, panels, Download page |
 | `src/methods/` | Methods pages, the worked examples, the code samples and the column dictionary |

@@ -98,7 +98,9 @@ async function loadStops(): Promise<Collection> {
     const p = f.properties as { stopname: string | null; mode: string | null; route: string | null; avgboard: number | null };
     const mode = p.mode ?? '';
     const [x, y] = f.geometry.coordinates;
-    const title = (p.stopname ?? 'Stop').replace(/ Station$/, '');
+    const plain = (p.stopname ?? 'Stop').replace(/ station$/i, '');
+    // A few names arrive in capitals
+    const title = plain === plain.toUpperCase() ? titleCase(plain) : plain;
     const made = { station: /TRAX|FrontRunner|BRT/.test(mode), rail: /TRAX|FrontRunner/.test(mode), title, routes: p.route ?? '', riders: p.avgboard, n: 1 };
     if (!made.station) {
       stops.push({ type: 'Feature', geometry: f.geometry, properties: made });
@@ -233,7 +235,7 @@ export function addOverlays(m: MapLibreMap, dark: boolean) {
 
 export function showRoads(m: MapLibreMap, on: boolean) {
   for (const l of m.getStyle().layers) {
-    if ((l.metadata as { group?: string } | undefined)?.group === 'roads') m.setLayoutProperty(l.id, 'visibility', on ? 'visible' : 'none');
+    if (['roads', 'streets'].includes((l.metadata as { group?: string } | undefined)?.group ?? '')) m.setLayoutProperty(l.id, 'visibility', on ? 'visible' : 'none');
   }
 }
 

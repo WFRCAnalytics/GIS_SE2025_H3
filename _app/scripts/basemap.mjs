@@ -22,6 +22,42 @@ const THEMES = {
 };
 const LABEL = { light: ['#3a464d', 'rgba(255,255,255,0.88)'], dark: ['#e8eff1', 'rgba(10,31,40,0.9)'] };
 
+// UGRC draws every street with a white line and a gray edge, which buries the
+// hexagons. These replace that with its own road classes at three strengths.
+const ROAD = { light: '#ffffff', dark: '#0c1c24' };
+// Under the hexagons, dark roads need to show against dark ground instead
+const ROAD_UNDER = { light: '#ffffff', dark: '#75838a' };
+const STREETS = 'Roads - white version';
+const FREEWAYS = 'Roads - Interstates and Ramps - white version';
+const grow = (...stops) => ['interpolate', ['exponential', 1.4], ['zoom'], ...stops];
+function road(theme, id, layer, classes, minzoom, width, opacity) {
+  const below = id.startsWith('under');
+  return {
+    id: `road-${id}`, type: 'line', source: 'base', 'source-layer': layer, minzoom,
+    filter: ['in', ['get', '_symbol'], ['literal', classes]],
+    layout: { 'line-join': 'round' },
+    paint: { 'line-color': (below ? ROAD_UNDER : ROAD)[theme], 'line-width': width, 'line-opacity': opacity },
+    // The first group sits under the hexagons, the second over them
+    metadata: { group: below ? 'streets' : 'roads' },
+  };
+}
+const under = (theme) => {
+  // In the dark theme the base is wider, so it edges the dark line drawn over it
+  const edge = theme === 'dark' ? 2.4 : 0;
+  return [
+    road(theme, 'under-street', STREETS, [4, 5, 6, 7], 12, grow(12, 0.8, 16, 5), 1),
+    road(theme, 'under-highway', STREETS, [2, 3], 7, grow(7, 0.6 + edge / 2, 11, 1.4 + edge, 13, 2.2 + edge, 16, 7 + edge), 1),
+    road(theme, 'under-freeway', FREEWAYS, [0], 6, grow(6, 0.8 + edge / 2, 10, 2.4 + edge, 13, 4 + edge, 16, 11 + edge), 1),
+  ];
+};
+const over = (theme) => [
+  road(theme, 'local', STREETS, [5, 7], 14.2, grow(14.2, 0.6, 16, 2), ['interpolate', ['linear'], ['zoom'], 14.2, 0, 15, 0.45]),
+  road(theme, 'collector', STREETS, [4, 6], 11, grow(11, 0.5, 13, 1, 16, 4), ['interpolate', ['linear'], ['zoom'], 11, 0.25, 14, 0.6]),
+  road(theme, 'highway', STREETS, [2, 3], 7, grow(7, 0.6, 11, 1.4, 13, 2.2, 16, 7), 0.85),
+  road(theme, 'ramp', FREEWAYS, [1], 12, grow(12, 0.8, 16, 4), 0.85),
+  road(theme, 'freeway', FREEWAYS, [0], 6, grow(6, 0.8, 10, 2.4, 13, 4, 16, 11), 0.95),
+];
+
 const isRoad = (l) => l['source-layer'].startsWith('Roads');
 const ground = ['WesternStates', 'Utah', 'Cemeteries_Poly', 'GolfCourses', 'ParksLocal', 'UtahMajorRiversPoly', 'StreamsNHDHighRes', 'LakesNHDHighRes_OLD', 'GSLWaterLevel2016_simplified50', 'Railroads', 'Buildings'];
 const waterAndParks = ['LakesNHDHighRes_OLD/label', 'GSLWaterLevel2016_simplified50/label', 'ParksLocal/label'];
@@ -64,9 +100,10 @@ for (const [theme, urls] of Object.entries(THEMES)) {
       { id: 'background', type: 'background', paint: { 'background-color': theme === 'light' ? '#f2f2f0' : '#1f1f1f' } },
       ...take(hillshade, 'hillshade', 'ground', () => true),
       ...take(base, 'base', 'ground', (l) => l.type !== 'symbol' && ground.includes(l['source-layer'])),
-      ...take(base, 'base', 'roads', (l) => l.type === 'line' && isRoad(l)),
+      ...under(theme),
+      ...over(theme),
       ...take(base, 'base', 'labels', (l) => l.type === 'symbol' && waterAndParks.includes(l['source-layer'])),
-      ...take(labels, 'labels', 'roads', (l) => l.type === 'symbol' && isRoad(l)),
+      ...take(labels, 'labels', 'roads', (l) => l.type === 'symbol' && isRoad(l) && !l.id.includes('Minor Rds - 18k')),
       ...take(labels, 'labels', 'labels', places),
     ],
   };
