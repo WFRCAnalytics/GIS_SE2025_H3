@@ -2,13 +2,12 @@
 // first switched on, so ridership and boundaries are as current as the source.
 
 import type { Feature, FeatureCollection, Geometry, Point } from 'geojson';
-import { COUNTY_IN_FULL, COUNTY_SIZES, COUNTY_SPACING, countiesFrom, placeCounties } from './countyNames.ts';
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 
 export type OverlayId = 'roads' | 'counties' | 'cities' | 'lines' | 'stops';
 export const OVERLAYS: { id: OverlayId; name: string }[] = [
   { id: 'roads', name: 'Roads' },
-  { id: 'counties', name: 'Counties' },
+  { id: 'counties', name: 'County lines' },
   { id: 'cities', name: 'City limits' },
   { id: 'lines', name: 'Transit lines' },
   { id: 'stops', name: 'Transit stops' },
@@ -179,7 +178,7 @@ function addBadge(m: MapLibreMap, id: string, text: string, color: string, ink: 
 const byZoom = (stops: [number, ExpressionSpecification | number][]) =>
   ['interpolate', ['linear'], ['zoom'], ...stops.flat()] as ExpressionSpecification;
 const LAYERS: Record<Exclude<OverlayId, 'roads'>, string[]> = {
-  counties: ['counties-back', 'counties', 'county-names'],
+  counties: ['counties-back', 'counties'],
   cities: ['cities-back', 'cities'],
   lines: ['bus-back', 'bus', 'rail-back', 'rail', 'badges'],
   stops: ['stops', 'stations', 'commuter-back', 'commuter', 'station-names', 'commuter-names'],
@@ -206,13 +205,6 @@ export function addOverlays(m: MapLibreMap, dark: boolean) {
   };
   outline('cities', 1.3, [3, 2]);
   outline('counties', 2);
-  m.addSource('county-names', { type: 'geojson', data: EMPTY });
-  // UGRC's own lettering for counties, outlined so that it reads over any hexagon
-  m.addLayer({
-    id: 'county-names', type: 'symbol', source: 'county-names',
-    layout: { ...hidden, 'text-field': ['step', ['zoom'], ['get', 'name'], COUNTY_IN_FULL, ['concat', ['get', 'name'], ' COUNTY']], 'text-font': ['Poller One Regular'], 'text-size': byZoom(COUNTY_SIZES), 'text-letter-spacing': COUNTY_SPACING, 'text-max-width': 100 },
-    paint: { 'text-color': dark ? '#e8eff1' : '#ffffff', 'text-halo-color': dark ? '#0a1f28' : '#5f6b70', 'text-halo-width': 1.5 },
-  });
 
   // Width in pixels of a full-size line at each zoom
   const sizes: [number, number][] = [[8, 2.4], [10, 4], [12, 6], [14, 8.5], [16, 12]];
@@ -270,28 +262,6 @@ export function showRoads(m: MapLibreMap, on: boolean) {
 }
 
 /** Switch one overlay. Resolves once its data is on the map. */
-/** Move the county names to the most open spots on screen. */
-export async function nameCounties(m: MapLibreMap) {
-  const counties = countiesFrom(await load('counties'));
-  let placed = new Map<string, [number, number]>();
-  return () => {
-    const source = m.getSource('county-names') as GeoJSONSource | undefined;
-    if (!source || m.isMoving()) return;
-    const towns = ['CitiesTownsLocations_VT', 'muni_pts'].flatMap((sourceLayer) =>
-      m.querySourceFeatures('labels', { sourceLayer }).flatMap((f) => (f.geometry.type === 'Point' ? [f.geometry.coordinates as [number, number]] : [])));
-    const { clientWidth: width, clientHeight: height } = m.getContainer();
-    const next = placeCounties(counties, towns, {
-      width, height, zoom: m.getZoom(),
-      project: (at) => { const p = m.project(at); return [p.x, p.y]; },
-      unproject: (at) => m.unproject(at).toArray(),
-    }, placed);
-    // Setting the same names again would keep the map from ever coming to rest
-    if (next.size === placed.size && [...next].every(([name, at]) => placed.get(name) === at)) return;
-    placed = next;
-    source.setData({ type: 'FeatureCollection', features: [...next].map(([name, coordinates]) => ({ type: 'Feature', properties: { name }, geometry: { type: 'Point', coordinates } })) });
-  };
-}
-
 export async function showOverlay(m: MapLibreMap, id: Exclude<OverlayId, 'roads'>, on: boolean, dark: boolean, current: () => boolean) {
   if (on) {
     const data = await load(id);

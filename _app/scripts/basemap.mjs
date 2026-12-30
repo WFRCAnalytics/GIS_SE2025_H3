@@ -60,8 +60,8 @@ const over = (theme) => [
 
 const isRoad = (l) => l['source-layer'].startsWith('Roads');
 const ground = ['WesternStates', 'Utah', 'Cemeteries_Poly', 'GolfCourses', 'ParksLocal', 'UtahMajorRiversPoly', 'StreamsNHDHighRes', 'LakesNHDHighRes_OLD', 'GSLWaterLevel2016_simplified50', 'Contours_10MeterDEM_50ft_generalized', 'Railroads', 'Buildings'];
-/** The city names from zoom 12 to 14. */
-const outlined = (l) => l['source-layer'] === 'muni_pts';
+/** County names, and the city names from zoom 12 to 14. */
+const outlined = (l) => /^(Counties|AnnoPoints|muni_pts)/.test(l['source-layer']);
 const waterAndParks = ['LakesNHDHighRes_OLD/label', 'GSLWaterLevel2016_simplified50/label', 'ParksLocal/label'];
 
 async function read(url) {
@@ -81,7 +81,7 @@ for (const [theme, urls] of Object.entries(THEMES)) {
       // UGRC's contours are too faint to notice beside colored hexagons
       if (l.type === 'line' && l['source-layer'].startsWith('Contours')) layer.paint = { ...l.paint, 'line-opacity': theme === 'light' ? 0.45 : 0.75 };
       // Shield numbers and contour heights keep UGRC's colors, and so do its outlined
-      // city names, except in the dark theme where they are too dim to
+      // county and city names, except in the dark theme where they are too dim to
       // read over hexagons. Every label keeps UGRC's font, size and spacing.
       const kept = l.layout?.['icon-image'] || l['source-layer'].startsWith('Contours') || (theme === 'light' && outlined(l));
       if (l.type === 'symbol' && !kept) {
@@ -112,8 +112,8 @@ for (const [theme, urls] of Object.entries(THEMES)) {
       ...take(base, 'base', 'labels', (l) => l.type === 'symbol' && l['source-layer'].startsWith('Contours')),
       ...take(base, 'base', 'labels', (l) => l.type === 'symbol' && waterAndParks.includes(l['source-layer'])),
       ...take(labels, 'labels', 'roads', (l) => l.type === 'symbol' && isRoad(l)),
-      // City names come last, which puts them on top and gives them the first claim to space.
-      // UGRC's county names show at few zooms, so the app places its own (countyNames.ts).
+      // Place names come last, which puts them on top and gives them the first claim to space
+      ...take(labels, 'labels', 'places', (l) => l.type === 'symbol' && outlined(l) && !cities(l)),
       ...take(labels, 'labels', 'places', (l) => l.type === 'symbol' && cities(l)),
     ],
   };
