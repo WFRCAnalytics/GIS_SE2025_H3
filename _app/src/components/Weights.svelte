@@ -34,24 +34,25 @@
 <div class="panel">
   <button class="link-btn back" onclick={() => (app.panel = 'explore')}><ArrowLeft size={18} />{v.name}</button>
   <div>
-    <h1>How far does a neighborhood reach?</h1>
-    <p class="small muted lead">Set the reach for {SIZE_NAME[app.level].toLowerCase()} hexagons, then drag a bar. The rest adjust to total 100%.</p>
+    <h1>Hexagon Smoothing</h1>
+    <h2>How should neighboring hexagons be weighted?</h2>
+    <p class="small muted lead">Select the number of neighboring rings to include in the smoothing and adjust the weights for the central hexagon and each surrounding ring.</p>
   </div>
   <div class="row presets">
-    <div class="seg grow" role="group" aria-label="Weights">
-      {#if usual.length > 1}<button aria-pressed={mode === 'only'} onclick={() => choose('only')}>Hexagon only</button>{/if}
-      <button aria-pressed={mode === 'default'} onclick={() => choose('default')}>{usual.length > 1 ? 'Default' : 'Hexagon only'}</button>
-      <button aria-pressed={mode === 'even'} onclick={() => choose('even')}>Even</button>
+    <div class="seg grow" role="group" aria-label="Hexagon smoothing">
+      {#if usual.length > 1}<button aria-pressed={mode === 'only'} onclick={() => choose('only')}>No Smoothing</button>{/if}
+      <button aria-pressed={mode === 'default'} onclick={() => choose('default')}>{usual.length > 1 ? 'Default' : 'No Smoothing'}</button>
+      <button aria-pressed={mode === 'even'} onclick={() => choose('even')}>Equal Weights</button>
       <button aria-pressed={mode === 'custom'} onclick={() => mode !== 'custom' && choose('custom')}>Custom</button>
     </div>
     <button class="btn2 icon-btn" disabled={!app.custom} onclick={() => app.resetWeights()} aria-label="Reset to the default weights" title="Reset to default"><RotateCcw size={18} /></button>
   </div>
   <div>
-    <div class="row"><label for="reach" class="grow"><strong>Reach</strong></label><span><strong>{rings === 1 ? '1 ring' : `${rings} rings`}</strong>{rings ? `, about ${(rings * RING_MILES[app.level]).toFixed(1)} miles` : ''}</span></div>
+    <div class="row"><label for="reach" class="grow"><strong>Number of neighboring rings</strong></label><span><strong>{rings}</strong>{rings ? `, about ${(rings * RING_MILES[app.level]).toFixed(1)} miles` : ''}</span></div>
     <input id="reach" type="range" min="0" {max} step="1" value={rings} style:--fill="{(rings / max) * 100}%" oninput={(e) => app.setWeights(taper(+e.currentTarget.value))} />
   </div>
   <div>
-    <div class="row base caption"><strong class="grow">Weight of each ring</strong><span class="small muted">Dashes show the default</span></div>
+    <div class="row base caption"><strong class="grow">Smoothing weights</strong><span class="small muted">Dashes show the default</span></div>
     <WeightBars weights={w} slots={max + 1} height={104} defaults={usual} onchange={(k, value) => app.setWeights(setWeight(w, k, value))} />
   </div>
   <div class="rule">
@@ -72,9 +73,12 @@
 
 <style>
   h1 { font-size: 25px; }
+  h2 { margin-top: 4px; font-size: 14.5px; }
   .lead { margin-top: 5px; }
-  .presets { gap: 8px; }
-  .presets .seg button { padding: 0 4px; font-size: 13.5px; }
+  .presets { gap: 6px; }
+  .presets .seg { gap: 0; }
+  .presets .icon-btn { width: 36px; padding: 0; }
+  .presets .seg button { flex: 1 1 auto; min-width: 0; padding: 0 3px; font-size: 12.5px; white-space: nowrap; }
   .caption { margin-bottom: 6px; }
   .now { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 5px; }
   .now strong:first-child { flex: 1; }

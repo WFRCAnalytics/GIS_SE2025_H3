@@ -38,7 +38,7 @@
 </script>
 
 <div class="panel">
-  <button class="link-btn back" onclick={() => (app.panel = 'weights')}><ArrowLeft size={18} />Neighbor weights</button>
+  <button class="link-btn back" onclick={() => (app.panel = 'weights')}><ArrowLeft size={18} />Hexagon Smoothing</button>
   <div>
     <h1>What your weights change</h1>
     <p class="muted lead">

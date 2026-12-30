@@ -92,7 +92,7 @@
     <section class="notes">
       <Rings {fades} size={64} />
       <div>
-        <h2>{app.custom ? 'Custom neighbor weights' : 'Default neighbor weights'}</h2>
+        <h2>{app.custom ? 'Custom smoothing weights' : 'Default smoothing weights'}</h2>
         <p>{percents[0]} for this hexagon{percents.length > 1 ? `, then ${list(percents.slice(1))} for ${percents.length === 2 ? 'the ring around it' : 'each ring outward'}` : ''}. Transit access uses this hexagon only.</p>
       </div>
       <div>
