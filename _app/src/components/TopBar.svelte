@@ -2,7 +2,8 @@
   import logo from '../assets/wfrc-white.png';
   import { BookOpen, Download, Moon, Sun } from '@lucide/svelte';
   import { app } from '../lib/state.svelte';
-  import { IS_DRAFT, REPO } from '../lib/links';
+  import { REPO } from '../lib/links';
+  import { showDraft } from '../lib/release';
   import GitHub from './GitHub.svelte';
   import Search from './Search.svelte';
 
@@ -17,7 +18,7 @@
     <a href="https://wfrc.utah.gov" aria-label="Wasatch Front Regional Council website" title="Wasatch Front Regional Council"><img src={logo} alt="" width="58" height="28" /></a>
     <a class="name" href="#map" onclick={(e) => { e.preventDefault(); app.page = 'map'; }}>Urban Form Explorer</a>
   </div>
-  {#if IS_DRAFT}<span class="draft" title="Not every number has been checked yet">Draft</span>{/if}
+  {#if showDraft}<span class="draft" title="Not every number has been checked yet">Draft</span>{/if}
   <Search />
   <nav aria-label="Pages">
     <a class="download" href="#download" aria-current={app.page === 'download' ? 'page' : undefined}><Download size={18} />Download</a>

@@ -1,58 +1,82 @@
-name: Build and Deploy App
+name: Deploy
 
+# dev  -> GitHub Pages: the development site.
+# main -> FTP:          the official site, wfrc.utah.gov/maps/what-d-hex/ (merging dev into main is the release).
+# Secrets for FTP: FTP_HOST (host name only, no path), FTP_USERNAME, FTP_PASSWORD.
 on:
   push:
-    branches: [main]
-    paths:
-      - '_app/**'
+    branches: [dev, main]
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
-  build:
+  pages:
+    if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: _app/package-lock.json
-
-      - name: Install dependencies
-        working-directory: _app
-        run: npm ci
-
-      - name: Test against the published data
-        working-directory: _app
-        run: npm test
-
-      - name: Build
-        working-directory: _app
-        run: npm run build
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: _app/dist
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: true
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: _app
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: _app/package-lock.json
+      - run: npm ci
+      - name: Test against the published data
+        run: npm test
+      - run: npm run build
+        env:
+          BASE: /${{ github.event.repository.name }}/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _app/dist
+      - id: deployment
+        uses: actions/deploy-pages@v5
+
+  ftp:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Never cancelled halfway, which could leave the official site half updated
+    concurrency:
+      group: ftp
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: _app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: _app/package-lock.json
+      - run: npm ci
+      - name: Test against the published data
+        run: npm test
+      # No BASE: the default "./" keeps every address relative, so the build works from any folder.
+      # VITE_CHANNEL=release makes this the official build: search engines may list it, and the
+      # Draft tag follows RELEASE_IS_DRAFT in _app/src/lib/release.ts.
+      - run: npm run build
+        env:
+          VITE_CHANNEL: release
+      - uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_HOST }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: _app/dist/
+          server-dir: what-d-hex/
+          dangerous-clean-slate: false

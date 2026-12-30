@@ -3,7 +3,7 @@
   import logo from '../assets/wfrc-white.png';
   import { HEX_AREA, ringOpacity } from '../lib/blend';
   import { SIZE_NAME } from '../lib/data';
-  import { IS_DRAFT } from '../lib/links';
+  import { showDraft } from '../lib/release';
   import { piecesOf } from '../lib/pieces';
   import { printed } from '../lib/print.svelte';
   import { placeName, rankAmongHomes } from '../lib/ranking.svelte';
@@ -48,7 +48,7 @@
     <header>
       <img src={logo} alt="Wasatch Front Regional Council" width="58" height="28" />
       <span class="app">Urban Form Explorer</span>
-      {#if IS_DRAFT}<span class="draft">Draft</span>{/if}
+      {#if showDraft}<span class="draft">Draft</span>{/if}
       <span class="date">{today}</span>
     </header>
     <section class="title">

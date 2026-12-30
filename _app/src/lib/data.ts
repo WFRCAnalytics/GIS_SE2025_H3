@@ -64,8 +64,9 @@ export async function parseLevel(id: LevelId, file: ArrayBuffer): Promise<LevelD
   };
 }
 
+/** The version in the address keeps browsers from pairing new code with saved old data. */
 export async function loadLevel(id: LevelId, base: string): Promise<LevelData> {
-  const response = await fetch(`${base}data/${id}.bin`);
+  const response = await fetch(`${base}data/${id}.bin?v=${__DATA_VERSION__}`);
   if (!response.ok) throw new Error(`The map data could not be loaded (${response.status}).`);
   return parseLevel(id, await response.arrayBuffer());
 }

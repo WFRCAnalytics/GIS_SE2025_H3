@@ -2,13 +2,18 @@
 
 The public map for the hexagon measures that `index.R` calculates for the WFRC/MAG region. People can view 32 variables, change how much the neighbors count, look at one hexagon, find places that fit several conditions, and export the result.
 
-Live at <https://wfrcanalytics.github.io/GIS_SE2025_H3/>.
+| Site | Address | Published by |
+|---|---|---|
+| Official | <https://wfrc.utah.gov/maps/what-d-hex/> | Merging `dev` into `main`, by FTP |
+| Development | <https://wfrcanalytics.github.io/GIS_SE2025_H3/> | Every push to `dev`, on GitHub Pages |
+
+Both are built by [`deploy.yml`](../.github/workflows/deploy.yml), which runs the tests first. Both show a Draft tag until `RELEASE_IS_DRAFT` in `src/lib/release.ts` is set to `false`. The development site always shows it, and asks search engines not to list it.
 
 ## Run it
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173/GIS_SE2025_H3/
+npm run dev      # http://localhost:5173/
 npm test         # compares the app's numbers with the published GeoPackage
 npm run build    # type check, then production build in dist/
 npm run preview  # serve the production build
