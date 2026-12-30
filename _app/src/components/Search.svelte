@@ -1,46 +1,108 @@
 <script lang="ts">
-  import { latLngToCell } from 'h3-js';
+  import { tick } from 'svelte';
+  import { cellToLatLng, latLngToCell } from 'h3-js';
   import { Hexagon, MapPin, Search, X } from '@lucide/svelte';
-  import { searchAddress, searchLocal, type Found } from '../lib/search';
+  import { locate, searchLocal, searchUtah, type Found } from '../lib/search';
   import { app } from '../lib/state.svelte';
 
   let text = $state('');
   let open = $state(false);
   let expanded = $state(false);
-  let remote = $state.raw<Found[] | null>(null);
+  let utah = $state.raw<Found[]>([]);
+  /** Enter was pressed before the answer came, so take the first result when it does. */
+  let eager = false;
+  let timer = 0;
+  let request: AbortController | undefined;
   let message = $state('');
   let input = $state<HTMLInputElement>();
   let box = $state<HTMLElement>();
 
   const local = $derived(open && app.levels.l9 ? searchLocal(text, app.levels.l9.data) : []);
-  const results = $derived(remote ?? local);
-  const canAsk = $derived(text.trim().length > 2 && remote === null && !local.some((r) => r.hexagon));
+  const results = $derived([...local, ...utah].slice(0, 8));
 
-  async function findAddress() {
-    message = 'Searching';
+  function stop() {
+    clearTimeout(timer);
+    request?.abort();
+    request = undefined;
+    eager = false;
+  }
+
+  function oninput() {
+    stop();
+    open = true;
+    utah = [];
+    const query = text.trim();
+    const ask = query.length > 2 && !local.some((r) => r.kind === 'hexagon');
+    message = ask ? 'Searching' : '';
+    if (ask) timer = window.setTimeout(() => find(query), 300);
+  }
+
+  async function find(query: string) {
+    const mine = (request = new AbortController());
     try {
-      remote = await searchAddress(text);
-      message = remote.length ? '' : 'Nothing found in this region. Try a street and city, such as 100 S Main St, Salt Lake City.';
+      const found = await searchUtah(query, app.levels.l9?.data.places ?? [], mine.signal);
+      if (request !== mine) return;
+      utah = found;
+      message = results.length ? '' : 'Nothing found. Try a street and city, such as 350 N State St, Salt Lake City.';
+      request = undefined;
+      const go = eager;
+      eager = false;
+      if (go && results.length) void take();
     } catch (e) {
-      remote = [];
-      message = e instanceof TypeError ? 'Address search needs an internet connection. City names still work.' : (e as Error).message;
+      if (request === mine) fail(e);
     }
   }
 
-  function choose(r: Found) {
+  function fail(e: unknown) {
+    stop();
+    message = e instanceof TypeError ? 'Address search needs an internet connection. City names still work.' : (e as Error).message;
+  }
+
+  /** Enter takes the first result, unless another has the same name. Then the visitor picks. */
+  async function take() {
+    if (results[1]?.name !== results[0].name) return choose(results[0]);
+    await tick();
+    box?.querySelector<HTMLElement>('li button')?.focus();
+  }
+
+  async function choose(r: Found) {
+    stop();
+    if (r.kind === 'city') {
+      close();
+      app.page = 'map';
+      return app.goToPlace(r.name);
+    }
+    let center: [number, number] | null;
+    if (r.kind === 'hexagon') center = cellToLatLng(r.name).reverse() as [number, number];
+    else {
+      message = `Finding ${r.name}`;
+      const mine = (request = new AbortController());
+      try {
+        center = await locate(r);
+      } catch (e) {
+        if (request === mine) fail(e);
+        return;
+      }
+      // Typing again, or closing the search, calls this off
+      if (request !== mine) return;
+      if (!center) {
+        message = `${r.name} is outside the area this map covers.`;
+        return;
+      }
+    }
     close();
     app.page = 'map';
-    if (!r.open) return app.goToPlace(r.name);
-    app.flyTo = { center: r.center, zoom: r.zoom };
-    const [lng, lat] = r.center;
-    const id = r.hexagon ?? latLngToCell(lat, lng, app.size === 'large' ? 8 : 9);
-    if (app.levels.l9?.data.index.has(id) || app.levels.l8?.data.index.has(id)) app.openHexagon(id, r.hexagon ? null : r.name);
+    app.flyTo = { center, zoom: r.kind === 'zip' ? 12 : 13 };
+    if (r.kind === 'zip') return;
+    const id = r.kind === 'hexagon' ? r.name : latLngToCell(center[1], center[0], app.size === 'large' ? 8 : 9);
+    if (app.levels.l9?.data.index.has(id) || app.levels.l8?.data.index.has(id)) app.openHexagon(id, r.kind === 'hexagon' ? null : r.name);
   }
 
   function close() {
+    stop();
     open = false;
     expanded = false;
-    remote = null;
+    utah = [];
     message = '';
     text = '';
     input?.blur();
@@ -48,8 +110,9 @@
 
   function onsubmit(e: SubmitEvent) {
     e.preventDefault();
-    if (results.length && (remote || !/\d/.test(text) || results[0].hexagon)) choose(results[0]);
-    else if (canAsk) void findAddress();
+    // A city or hexagon is certain already. An address waits for UGRC's answer.
+    if (results.length && (message !== 'Searching' || !/\d/.test(text))) void take();
+    else eager = message === 'Searching';
   }
 
   function onkeydown(e: KeyboardEvent) {
@@ -71,20 +134,17 @@
     <Search size={19} />
     <label class="hidden-label" for="search">Search an address, city or hexagon</label>
     <input id="search" bind:this={input} bind:value={text} autocomplete="off" placeholder="Search an address, city or hexagon"
-      onfocus={() => (open = true)} oninput={() => { open = true; remote = null; message = ''; }} />
+      onfocus={() => (open = true)} {oninput} />
     {#if text || expanded}<button type="button" aria-label="Clear search" onclick={close}><X size={18} /></button>{/if}
   </form>
   {#if open && text.trim()}
     <div class="results">
       <ul>
-        {#each results as r (r.name + r.center)}
-          <li><button onclick={() => choose(r)}>{#if r.hexagon}<Hexagon size={18} />{:else}<MapPin size={18} />{/if}<span><strong>{r.name}</strong><span class="muted small">{r.detail}</span></span></button></li>
+        {#each results as r (r.kind + r.name + r.detail)}
+          <li><button onclick={() => choose(r)}>{#if r.kind === 'hexagon'}<Hexagon size={18} />{:else}<MapPin size={18} />{/if}<span><strong>{r.name}</strong><span class="muted small">{r.detail}</span></span></button></li>
         {/each}
-        {#if canAsk}
-          <li><button onclick={findAddress}><Search size={18} /><span><strong>Search addresses for “{text.trim()}”</strong><span class="muted small">Uses OpenStreetMap</span></span></button></li>
-        {/if}
       </ul>
-      <p class="muted small" role="status">{message}</p>
+      <p class="muted small" role="status">{message || (utah.length ? 'Addresses and places from UGRC' : '')}</p>
     </div>
   {/if}
 </div>
