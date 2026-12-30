@@ -1,19 +1,20 @@
 <script lang="ts">
   import { ChevronDown, ChevronUp } from '@lucide/svelte';
-  import { MAX_RINGS, RING_MILES } from '../lib/blend';
+  import { RING_MILES } from '../lib/blend';
   import { app, type Size } from '../lib/state.svelte';
   import { MORE_GROUPS } from '../lib/variables';
   import Histogram from './Histogram.svelte';
   import Modes from './Modes.svelte';
   import ShareView from './ShareView.svelte';
-  import WeightBars from './WeightBars.svelte';
+  import WeightStrip from './WeightStrip.svelte';
   import { TILES } from './icons';
 
   let open = $state(false);
   const more = MORE_GROUPS.reduce((n, g) => n + g.items.length, 0);
   const v = $derived(app.variable);
   const isTile = $derived(TILES.some((t) => t.id === v.id));
-  const reach = $derived((app.current.length - 1) * RING_MILES[app.level]);
+  const rings = $derived(app.current.length - 1);
+  const reach = $derived(rings * RING_MILES[app.level]);
   const sizes: [Size, string][] = [['auto', 'Auto'], ['large', 'Large'], ['small', 'Small']];
   const heading = $derived(
     v.kind !== 'count' ? 'Where residents live' : v.unit === 'jobs' ? 'Where these jobs are' : `Where ${v.unit} are`,
@@ -54,7 +55,7 @@
         <h2 class="grow">{heading}</h2>
         {#if app.range}<button class="link-btn small" onclick={() => (app.range = null)}>Show all</button>{/if}
       </div>
-      <Histogram bins={app.histogram} scale={app.scale} variable={v} median={app.median} range={app.range} onrange={(r) => (app.range = r)}
+      <Histogram bins={app.histogram} scale={app.scale} variable={v} median={app.median} height={108} range={app.range} onrange={(r) => (app.range = r)}
         label="Chart of {people} by {v.name.toLowerCase()}. Half are {v.reversed ? 'within' : 'above'} {amount(app.median)}." />
       <p class="small note">
         {#if app.range}
@@ -72,11 +73,11 @@
         <div class="row weights">
           <div class="grow">
             <h2>Neighbor weights</h2>
-            <span class="small muted">{app.custom ? 'Custom' : 'Default'}, {reach ? `reaching about ${reach.toFixed(1)} mile${reach >= 1.05 ? 's' : ''}` : 'this hexagon only'}</span>
+            <span class="small muted">{app.custom ? 'Custom' : 'Default'}, {rings ? `${rings} ring${rings > 1 ? 's' : ''}, about ${reach.toFixed(1)} mile${reach >= 1.05 ? 's' : ''}` : 'this hexagon only'}</span>
           </div>
           <button class="btn2" onclick={() => (app.panel = 'weights')}>Adjust</button>
         </div>
-        <WeightBars weights={app.current} slots={MAX_RINGS[app.level] + 1} height={46} />
+        <WeightStrip weights={app.current} />
       {:else}
         <h2>Each hexagon on its own</h2>
         <p class="small muted">{v.kind === 'count' ? 'This is a plain count' : 'This measure describes one spot'}, so neighbor weights do not change it.</p>
@@ -117,6 +118,8 @@
   @media (max-width: 760px) { .group button { min-height: 40px; } }
   /* Size and sharing stay in sight however far the panel scrolls */
   .foot { position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; gap: 12px; margin: auto -20px -20px; padding: 0 20px 16px; background: var(--sheet); }
+  /* Fades what scrolls under, so a covered chart never looks like a short one */
+  .foot::before { content: ''; position: absolute; inset: -14px 0 100%; background: linear-gradient(transparent, var(--sheet)); pointer-events: none; }
   .share > :global(.btn) { width: 100%; }
   /* A phone has room to pin only the button */
   @media (max-width: 760px) {
