@@ -4,25 +4,28 @@ import type { LevelData } from './data.ts';
 export interface Found {
   name: string;
   detail: string;
-  kind: 'city' | 'hexagon' | 'spot' | 'zip';
+  kind: 'area' | 'hexagon' | 'spot' | 'zip';
   /** UGRC's keys for the places with this name. Their positions are looked up when one is chosen. */
   keys?: { text: string; magicKey: string }[];
   center?: [number, number];
 }
 
-/** Cities, towns and hexagon ids, matched on the visitor's own device. */
+/** Names of every city, town and county the app can zoom to. */
+export const areaNames = (data: LevelData) => [...data.places, ...data.counties.map((c) => `${c} County`)];
+
+/** Cities, towns, counties and hexagon ids, matched on the visitor's own device. */
 export function searchLocal(text: string, data: LevelData): Found[] {
   const q = text.trim().toLowerCase();
   if (!q) return [];
   if (isValidCell(q)) {
     return [{ name: q, detail: 'Hexagon', kind: 'hexagon' }];
   }
-  return data.places
-    .map((name, i) => ({ name, i, at: name.toLowerCase().indexOf(q) }))
+  return areaNames(data)
+    .map((name, i) => ({ name, detail: i < data.places.length ? 'City or town' : 'County', at: name.toLowerCase().indexOf(q) }))
     .filter((p) => p.at === 0 || (p.at > 0 && p.name[p.at - 1] === ' '))
     .sort((a, b) => a.at - b.at || a.name.localeCompare(b.name))
     .slice(0, 6)
-    .map(({ name }) => ({ name, detail: 'City or town', kind: 'city' as const }));
+    .map(({ name, detail }) => ({ name, detail, kind: 'area' as const }));
 }
 
 // UGRC's own geocoder, through the public service they run for map apps.
@@ -103,7 +106,7 @@ export function match(suggestions: readonly Suggestion[], typed: string, places:
     const table = s.magicKey.split('.').at(-1);
     const comma = s.text.lastIndexOf(', ');
     const landmark = table === 'gnis_place_names' || comma < 0;
-    // Cities are already listed from the app's own data
+    // Cities and counties are already listed from the app's own data
     if ((landmark || table === 'municipal_boundaries') && known.has(s.text.replace(/^city of /i, '').toLowerCase())) continue;
     const city = landmark ? '' : s.text.slice(comma + 2).replace(/^city of /i, '');
     const name = landmark ? s.text : calm(s.text.slice(0, comma));

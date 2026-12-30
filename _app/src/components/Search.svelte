@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import { cellToLatLng, latLngToCell } from 'h3-js';
   import { Hexagon, MapPin, Search, X } from '@lucide/svelte';
-  import { keyFor, locate, ready, searchExact, searchLocal, searchUtah, tellApart, type Found } from '../lib/search';
+  import { areaNames, keyFor, locate, ready, searchExact, searchLocal, searchUtah, tellApart, type Found } from '../lib/search';
   import { app } from '../lib/state.svelte';
 
   let text = $state('');
@@ -32,7 +32,7 @@
     open = true;
     message = '';
     const query = text.trim();
-    const places = app.levels.l9?.data.places ?? [];
+    const places = app.levels.l9 ? areaNames(app.levels.l9.data) : [];
     const now = ready(query, places);
     utah = now.found;
     if (now.done && now.found.length) return settle();
@@ -76,19 +76,19 @@
 
   function fail(e: unknown) {
     stop();
-    message = e instanceof TypeError ? 'Address search needs an internet connection. City names still work.' : (e as Error).message;
+    message = e instanceof TypeError ? 'Address search needs an internet connection. City and county names still work.' : (e as Error).message;
   }
 
   /** Enter takes the first result, unless another has the same name. Then the visitor picks. */
   async function take() {
-    if (results[0].kind === 'city' || results[1]?.name !== results[0].name) return choose(results[0]);
+    if (results[0].kind === 'area' || results[1]?.name !== results[0].name) return choose(results[0]);
     await tick();
     box?.querySelector<HTMLElement>('li button')?.focus();
   }
 
   async function choose(r: Found) {
     stop();
-    if (r.kind === 'city') {
+    if (r.kind === 'area') {
       close();
       app.page = 'map';
       return app.goToPlace(r.name);
@@ -141,7 +141,7 @@
 
   function onsubmit(e: SubmitEvent) {
     e.preventDefault();
-    // A city or hexagon is certain already. An address waits for UGRC's answer.
+    // A city, county or hexagon is certain already. An address waits for UGRC's answer.
     if (results.length && (message !== 'Searching' || !/\d/.test(text))) void take();
     else eager = message === 'Searching';
   }
