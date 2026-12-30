@@ -1,14 +1,14 @@
 <script lang="ts">
-  // One bar per ring, to drag or move by keyboard.
+  // One bar per ring. With `onchange` the bars can be dragged or moved by keyboard.
   let { weights, slots, height, defaults, onchange }: {
     weights: readonly number[];
     slots: number;
     height: number;
     defaults?: readonly number[];
-    onchange: (ring: number, value: number) => void;
+    onchange?: (ring: number, value: number) => void;
   } = $props();
 
-  const top = $derived(Math.max(0.45, ...weights) * 1.04);
+  const top = $derived(Math.max(0.45, ...weights) * (onchange ? 1.04 : 1));
   // Hold the scale still during a drag, or the bar would slide away from the pointer
   let held = $state<number | null>(null);
   const scale = $derived(held ?? top);
@@ -21,13 +21,13 @@
       held = Math.max(0.6, top);
     } else if (held === null || !bar.hasPointerCapture(e.pointerId)) return;
     const box = bar.getBoundingClientRect();
-    onchange(ring, Math.min(1, Math.max(0, ((box.bottom - e.clientY) / box.height) * held!)));
+    onchange!(ring, Math.min(1, Math.max(0, ((box.bottom - e.clientY) / box.height) * held!)));
   }
   function key(e: KeyboardEvent, ring: number) {
     const d = { ArrowUp: 0.01, ArrowRight: 0.01, ArrowDown: -0.01, ArrowLeft: -0.01, PageUp: 0.05, PageDown: -0.05 }[e.key];
     if (!d) return;
     e.preventDefault();
-    onchange(ring, weights[ring] + d);
+    onchange!(ring, weights[ring] + d);
   }
 </script>
 
@@ -35,8 +35,8 @@
   {#each { length: slots }, k}
     {const w = $derived(weights[k])}
     <div class="slot">
-      <span class="value">{w === undefined ? '' : `${Math.round(w * 100)}%`}</span>
-      {#if w !== undefined}
+      {#if onchange}<span class="value">{w === undefined ? '' : `${Math.round(w * 100)}%`}</span>{/if}
+      {#if onchange && w !== undefined}
         <div class="track" style:height="{height}px" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Weight of {name(k)}"
           aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(w * 100)} aria-valuetext="{Math.round(w * 100)}%"
           onpointerdown={(e) => drag(e, k)} onpointermove={(e) => drag(e, k)} onpointerup={() => (held = null)} onpointercancel={() => (held = null)} onkeydown={(e) => key(e, k)}>
@@ -45,8 +45,8 @@
         </div>
         <span class="name">{k === 0 ? 'Here' : k}</span>
       {:else}
-        <div class="track" style:height="{height}px"></div>
-        <span class="name muted">{k}</span>
+        <div class="track" style:height="{height}px">{#if w}<div class={['fill', { center: k === 0 }]} style:height="{(w / scale) * 100}%"></div>{/if}</div>
+        {#if onchange}<span class="name muted">{k}</span>{/if}
       {/if}
     </div>
   {/each}
