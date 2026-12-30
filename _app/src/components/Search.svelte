@@ -125,7 +125,7 @@
     app.page = 'map';
     app.flyTo = { center, zoom: r.kind === 'zip' ? 12 : 13 };
     if (r.kind === 'zip') return;
-    const id = r.kind === 'hexagon' ? r.name : latLngToCell(center[1], center[0], app.size === 'large' ? 8 : 9);
+    const id = r.kind === 'hexagon' ? r.name : latLngToCell(center[1], center[0], app.size === 'large' || (app.size === 'auto' && app.hold === 'l8') ? 8 : 9);
     if (app.levels.l9?.data.index.has(id) || app.levels.l8?.data.index.has(id)) app.openHexagon(id, r.kind === 'hexagon' ? null : r.name);
   }
 

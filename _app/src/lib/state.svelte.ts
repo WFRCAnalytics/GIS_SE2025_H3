@@ -52,6 +52,8 @@ class AppState {
   close = $state(START.zoom >= SMALL_FROM_ZOOM);
   opacity = $state(DEFAULT_OPACITY);
   weights = $state<Record<LevelId, number[]>>({ l9: [...DEFAULT_WEIGHTS.l9], l8: [...DEFAULT_WEIGHTS.l8] });
+  /** The size whose weights were opened or changed last. */
+  adjusting = $state<LevelId>('l9');
   /** The hexagon that was chosen, in the size it was chosen in. */
   picked = $state<string | null>(null);
   /** Name to show for a hexagon that was reached through search. */
@@ -69,6 +71,14 @@ class AppState {
 
   variable = $derived<Variable>(variable(this.variableId));
 
+  /**
+   * The size Auto stays on while it has custom weights. Each size has its own
+   * weights, so zooming would otherwise silently swap one set for the other.
+   */
+  hold = $derived.by<LevelId | null>(() => {
+    const other = this.adjusting === 'l9' ? 'l8' : 'l9';
+    return this.isCustom(this.adjusting) ? this.adjusting : this.isCustom(other) ? other : null;
+  });
   level = $derived.by<LevelId>(() => {
     const fit = this.close ? 'l9' : 'l8';
     if (this.panel === 'hexagon' && this.picked) {
@@ -77,15 +87,13 @@ class AppState {
       return this.levels[fit]?.data.index.has(sized(this.picked, fit)) ? fit : own;
     }
     if (this.size !== 'auto') return this.size === 'small' ? 'l9' : 'l8';
-    // Zooming must not silently swap one set of weights for another, so Auto
-    // stays on small hexagons while weights are being set or are custom.
-    if (this.panel === 'weights' || this.panel === 'changed' || this.panel === 'find' || this.isCustom('l9')) return 'l9';
-    return fit;
+    if (this.panel === 'weights' || this.panel === 'changed') return this.adjusting;
+    return this.hold ?? (this.panel === 'find' ? 'l9' : fit);
   });
   /** The chosen hexagon in the size on the map: the large one around it, or the small one at its center. */
   hexagon = $derived(this.picked && sized(this.picked, this.level));
-  /** Auto would show large hexagons here, but custom weights belong to the small ones. */
-  held = $derived(this.size === 'auto' && !this.close && this.isCustom('l9'));
+  /** Auto would show the other size here, but the custom weights belong to this one. */
+  held = $derived(this.size === 'auto' && this.hold !== null && this.hold !== (this.close ? 'l9' : 'l8'));
   blender = $derived(this.levels[this.level]!);
   current = $derived(this.weights[this.level]);
   custom = $derived(this.isCustom(this.level));
@@ -156,12 +164,28 @@ class AppState {
     if (this.panel === 'hexagon') this.panel = 'explore';
   }
 
+  /** Opens the weights of the size on the map, and stays on that size. */
+  adjust() {
+    this.adjusting = this.level;
+    this.panel = 'weights';
+  }
+
   setWeights(weights: readonly number[]) {
+    this.adjusting = this.level;
     this.weights[this.level] = [...weights];
   }
 
   resetWeights() {
     this.setWeights(DEFAULT_WEIGHTS[this.level]);
+  }
+
+  /** Whether a link with Auto could open these weights in the other size. */
+  private sizeIsUnclear() {
+    const [small, large] = [this.isCustom('l9'), this.isCustom('l8')];
+    if (small !== large) return this.panel !== 'hexagon' && this.level !== (small ? 'l9' : 'l8');
+    if (small) return this.panel !== 'hexagon';
+    if (this.panel !== 'weights' && this.panel !== 'changed') return false;
+    return this.place !== null || this.level !== (this.close ? 'l9' : 'l8');
   }
 
   toHash(): string {
@@ -171,6 +195,7 @@ class AppState {
     if (this.panel !== 'explore') q.set('panel', this.panel);
     if (this.variableId !== 'density') q.set('show', this.variableId);
     if (this.size !== 'auto') q.set('size', this.size);
+    else if (this.sizeIsUnclear()) q.set('size', this.level === 'l9' ? 'small' : 'large');
     if (this.isCustom('l9')) q.set('small', this.weights.l9.map((w) => +(w * 100).toFixed(2)).join('-'));
     if (this.isCustom('l8')) q.set('large', this.weights.l8.map((w) => +(w * 100).toFixed(2)).join('-'));
     if (this.picked && this.panel === 'hexagon') q.set('hex', this.picked);
@@ -228,6 +253,7 @@ class AppState {
       this.camera = { lng: at[0], lat: at[1], zoom: at[2] };
       this.close = at[2] >= SMALL_FROM_ZOOM;
     }
+    this.adjusting = this.size !== 'auto' ? (this.size === 'small' ? 'l9' : 'l8') : (this.hold ?? (this.close ? 'l9' : 'l8'));
   }
 }
 

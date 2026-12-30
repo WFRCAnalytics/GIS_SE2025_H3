@@ -51,6 +51,8 @@
   function tryWeights(id: string) {
     app.pick(id);
     app.openHexagon(EXAMPLE, 'Sugar House');
+    // The example is worked in small hexagons
+    app.adjusting = 'l9';
     app.panel = 'weights';
     app.flyTo = { center: [-111.859, 40.7238], zoom: 12 };
   }

@@ -22,7 +22,7 @@
           {/each}
         </tbody>
       </table>
-      <button class="link-btn small" onclick={() => (app.panel = 'weights')}>Change these weights</button>
+      <button class="link-btn small" onclick={() => app.adjust()}>Change these weights</button>
     </div>
   </aside>
 {:else if app.panel === 'changed'}

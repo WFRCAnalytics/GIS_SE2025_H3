@@ -27,7 +27,7 @@
   }
 </script>
 
-<div class="panel">
+<div class={['panel', { noted: app.held }]}>
   <Modes />
   <div class="tiles">
     {#each TILES as t (t.id)}
@@ -74,7 +74,7 @@
             <h2>Neighbor weights</h2>
             <span class="small muted">{app.custom ? 'Custom' : 'Default'}, {reach ? `reaching about ${reach.toFixed(1)} mile${reach >= 1.05 ? 's' : ''}` : 'this hexagon only'}</span>
           </div>
-          <button class="btn2" onclick={() => (app.panel = 'weights')}>Adjust</button>
+          <button class="btn2" onclick={() => app.adjust()}>Adjust</button>
         </div>
         <WeightSummary weights={app.current} />
       {:else}
@@ -89,7 +89,7 @@
           {#each sizes as [id, name] (id)}<button aria-pressed={app.size === id} onclick={() => (app.size = id)}>{name}</button>{/each}
         </div>
       </div>
-      {#if app.held}<p class="small muted held">Auto stays on small while your own weights are in use.</p>{/if}
+      {#if app.held}<p class="small muted held">Auto stays on {app.hold === 'l9' ? 'small' : 'large'} while your own weights are in use.</p>{/if}
       <div class="share"><ShareView primary /></div>
     </div>
   {/if}
@@ -120,6 +120,7 @@
   /* The chart takes up the slack, so everything fits the window and nothing overlaps.
      --rest is the height of all else, header included. */
   .panel { --rest: 810px; --chart: clamp(52px, 100dvh - var(--rest), 124px); }
+  .noted { --chart: clamp(52px, 100dvh - var(--rest) - 26px, 124px); }
   @media (min-width: 761px) and (max-height: 859px) {
     .panel { --rest: 742px; gap: 10px; padding-block: 14px; }
     .tiles button { height: 52px; gap: 4px; }

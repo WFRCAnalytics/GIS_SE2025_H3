@@ -34,7 +34,7 @@
   <button class="link-btn back" onclick={() => (app.panel = 'explore')}><ArrowLeft size={18} />{v.name}</button>
   <div>
     <h1>How far does a neighborhood reach?</h1>
-    <p class="small muted lead">Set the reach, then drag a bar. The rest adjust to total 100%.</p>
+    <p class="small muted lead">Set the reach for {app.level === 'l9' ? 'small' : 'large'} hexagons, then drag a bar. The rest adjust to total 100%.</p>
   </div>
   <div class="row presets">
     <div class="seg grow" role="group" aria-label="Weights">
