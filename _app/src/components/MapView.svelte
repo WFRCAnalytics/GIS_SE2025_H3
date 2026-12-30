@@ -9,7 +9,7 @@
   import { app, DEFAULT_OPACITY, SMALL_FROM_ZOOM } from '../lib/state.svelte';
   import { CHANGE, NO_DATA, RAMP, classOf } from '../lib/variables';
   import { mapImage } from '../lib/print.svelte';
-  import { addOverlays, HOVER_LAYERS, OVERLAYS, showOverlay, showRoads } from '../lib/overlays';
+  import { addOverlays, HOVER_LAYERS, nameCounties, OVERLAYS, showOverlay, showRoads } from '../lib/overlays';
   import LayersMenu from './LayersMenu.svelte';
   import MapKey from './MapKey.svelte';
 
@@ -226,6 +226,23 @@
       return () => (current = false);
     });
   }
+  $effect(() => {
+    if (!styled || !map || !app.overlays.counties) return;
+    const m = map;
+    let place: (() => void) | undefined;
+    let current = true;
+    // A failed download is already reported by the layer itself
+    nameCounties(m).then((f) => {
+      if (!current) return;
+      place = f;
+      place();
+      m.on('idle', place);
+    }, () => {});
+    return () => {
+      current = false;
+      if (place) m.off('idle', place);
+    };
+  });
   $effect(() => {
     if (!app.flyTo || !map) return;
     const { center, zoom } = app.flyTo;

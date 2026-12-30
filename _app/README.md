@@ -43,6 +43,7 @@ The full files with the default weights are not built here. Those buttons link t
 | `src/lib/blend.ts` | Neighbor blending, default weights, reach limits |
 | `src/lib/state.svelte.ts` | Shared state, and how it is stored in the page address |
 | `src/lib/hexLayer.ts` | The WebGL hexagon layer |
+| `src/lib/countyNames.ts` | Finds an open spot for each county's name in the part of it on screen |
 | `src/lib/overlays.ts` | Roads, boundaries and transit layers, with their sources and styling |
 | `scripts/basemap.mjs` | Merges UGRC's styles into `public/basemap/`. Local streets go under the hexagons, main roads over them. Rerun it if highway shields go missing, because UGRC versions their address |
 | `src/lib/export.ts`, `public/export-worker.js` | File exports |
