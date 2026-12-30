@@ -29,7 +29,7 @@ export const DICTIONARY: Field[] = [
   ...pair('destinations', 'destinations_smoothed', 'Nearby centers and services', '0 to 1', 'Never', 'blended'),
   ...pair('transit_dist', 'transit_dist_smoothed', 'Distance to the nearest frequent stop', 'miles', 'Never', 'raw'),
   // Smoothing counts missing figures as zero, so this column is never blank
-  { field: 'demographics_smoothed', meaning: 'Median household income, with neighbors. Missing figures count as 0', unit: 'dollars', blank: 'Never' },
+  { field: 'demographics_smoothed', meaning: 'Median household income, with neighbors that have a figure', unit: 'dollars', blank: 'No figure within reach' },
   { field: 'demographics_raw', meaning: 'Median household income, this hexagon only', unit: 'dollars', blank: 'No homes or no Census figure', main: true },
   ...pair('income_diversity', 'income_diversity_smoothed', 'Mix of three income groups', '0 to 1', 'No households', 'blended'),
   ...pair('attainability_index', 'attainability_index_smoothed', 'Rental attainability', '0 to 100', 'No housing or rent data', 'blended'),

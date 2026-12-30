@@ -122,7 +122,7 @@ export function topics(b: Blender): Topic[] {
         { title: 'Start from the Census', text: 'The American Community Survey, 2019 to 2023, gives the median for each block group. Block groups have uneven shapes, and most are larger than our hexagons.', r: 'tidycensus::get_acs(\n  geography = "block group",\n  variables = "B19013_001", year = 2023)' },
         { title: 'Carry it over to the hexagons', text: 'Each hexagon with homes takes the figure of the block group around its center, so nearby hexagons often share one value.', sum: ['Our hexagon', variable('income').format(result('income'))], r: 'demographics_interp <- interpolate_pw(\n  from = bg_income, to = se_hex,\n  extensive     = FALSE,\n  weights       = se_hex,\n  weight_column = "hh_weight")' },
       ],
-      care: 'The map shows each hexagon on its own. The published files also have a blended income column. It treats places without a figure as zero, so it runs low next to empty land.',
+      care: 'The map shows each hexagon on its own. The published files also have a blended income column. It averages only the neighbors that have a figure, which also fills in places without their own.',
     },
     {
       id: 'income_mix', menu: 'Income mix', variableId: 'income_mix', title: 'Do all income groups live here?',

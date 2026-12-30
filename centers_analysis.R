@@ -48,7 +48,7 @@ intersects_muc <- lengths(sf::st_intersects(hex_poly, muc)) > 0L
 # ── 3. Hex centroid within a MUC polygon, with Name/Type ───────────────────
 # A level-9 hex is small enough that its centroid falls within at most one
 # MUC polygon in practice, even though MUC polygons themselves can overlap
-# (verified: 0 of 1537 matched hexes have >1 candidate). The stopifnot below
+# (verified: 0 of 1567 matched hexes have >1 candidate). The stopifnot below
 # fails loudly if a future MUC dataset update ever breaks that assumption,
 # rather than silently duplicating hex rows.
 

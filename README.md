@@ -132,7 +132,7 @@ All source-level filters are applied as SQL `WHERE` clauses at read time via the
 
 **ACS variable:** `B19013_001` — Median Household Income in the Past 12 Months (in inflation-adjusted dollars), 2019–2023 ACS 5-year estimates, block-group geography.
 
-ACS 5-year median household income is interpolated from block-group polygons to H3 hexes using `tidycensus::interpolate_pw()`, with SE 2025 estimated household counts (from the same pipeline) as the areal weight. Using SE households keeps the interpolation internally consistent — a hex with more estimated households pulls more of an overlapping block group's income signal. Only populated hexes (`households > 0`) receive a value. Result is neighbor-smoothed.
+ACS 5-year median household income is interpolated from block-group polygons to H3 hexes using `tidycensus::interpolate_pw()`, with SE 2025 estimated household counts (from the same pipeline) as the areal weight. Using SE households keeps the interpolation internally consistent — a hex with more estimated households pulls more of an overlapping block group's income signal. Only populated hexes (`households > 0`) receive a raw value. Result is neighbor-smoothed. The blend averages only the hexes that have an income, so a hex without its own figure is filled from its neighbors, and it is blank only when none of them has one. Files generated before December 29, 2026 counted missing incomes as $0, so their smoothed values run low next to empty land.
 
 > **Note:** Interpolating median incomes via weighted averaging is a known statistical approximation (averaging medians is not strictly correct). Flagged for future revision.
 

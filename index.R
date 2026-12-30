@@ -163,7 +163,9 @@ build_neighbor_index <- function(hex_ids, weights) {
 
 # NAs in `values` are treated as 0 in the weighted sum.
 # Because edge weights are not redistributed, smoothed values near NA regions
-# or study-area boundaries are naturally pulled toward 0.
+# or study-area boundaries are naturally pulled toward 0. That suits counts and
+# scores. For an average such as income, divide by the smoothed weight of the
+# hexes that have a value, as in the Demographics section.
 smooth_by_neighbors <- function(hex_ids, values, neighbor_index) {
   val_map        <- setNames(values, hex_ids)
   idx            <- neighbor_index
@@ -793,7 +795,12 @@ demographics_raw <- tibble::tibble(hex_id = hex_ids) |>
   ) |>
   dplyr::mutate(estimate = dplyr::if_else(is.na(hh_weight) | hh_weight == 0, NA_real_, estimate)) |>
   dplyr::pull(estimate)
-demographics <- smooth_by_neighbors(hex_ids, demographics_raw, neighbor_index)
+# A place without households has no income, not an income of $0. So the blend is
+# divided by the weight of the hexes that have one. That also fills hexes without
+# their own figure from their neighbors, and leaves NA where no neighbor has one.
+income_weight <- smooth_by_neighbors(hex_ids, as.numeric(!is.na(demographics_raw)), neighbor_index)
+demographics  <- dplyr::if_else(income_weight > 0,
+  smooth_by_neighbors(hex_ids, demographics_raw, neighbor_index) / income_weight, NA_real_)
 
 ## Income Diversity — 3-tier min/max from B19001 household income distribution bins (L9)
 # Interpolate bin counts from BG polygons to hexes. extensive = TRUE because
@@ -1031,7 +1038,9 @@ demographics_raw_l8 <- tibble::tibble(hex_id = h8_ids) |>
   ) |>
   dplyr::mutate(estimate = dplyr::if_else(is.na(hh_weight) | hh_weight == 0, NA_real_, estimate)) |>
   dplyr::pull(estimate)
-demographics_l8 <- smooth_by_neighbors(h8_ids, demographics_raw_l8, neighbor_index_l8)
+income_weight_l8 <- smooth_by_neighbors(h8_ids, as.numeric(!is.na(demographics_raw_l8)), neighbor_index_l8)
+demographics_l8  <- dplyr::if_else(income_weight_l8 > 0,
+  smooth_by_neighbors(h8_ids, demographics_raw_l8, neighbor_index_l8) / income_weight_l8, NA_real_)
 
 ## Income Diversity (L8) — aggregate L9 bin counts to L8, then compute 3-tier diversity
 # Sum each bin column across L9 children into their L8 parent, then apply the

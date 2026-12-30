@@ -313,7 +313,13 @@ destinations     = smooth_by_neighbors(raw_destinations)
 
 ### 5. Demographics
 
-ACS 5-year median household income (B19013_001, 2023) interpolated from block-group polygons to H3 hexes via `tidycensus::interpolate_pw()` using SE 2025 household counts as areal weights. Only hexes with `households > 0` receive a value. Result is neighbor-smoothed.
+ACS 5-year median household income (B19013_001, 2023) interpolated from block-group polygons to H3 hexes via `tidycensus::interpolate_pw()` using SE 2025 household counts as areal weights. Only hexes with `households > 0` receive a raw value. Result is neighbor-smoothed. The blend averages only the hexes that have an income, so a hex without its own figure is filled from its neighbors, and it is blank only when none of them has one. Files generated before December 29, 2026 counted missing incomes as $0, so their smoothed values run low next to empty land.
+
+```r
+income_weight <- smooth_by_neighbors(hex_ids, as.numeric(!is.na(demographics_raw)), neighbor_index)
+demographics  <- dplyr::if_else(income_weight > 0,
+  smooth_by_neighbors(hex_ids, demographics_raw, neighbor_index) / income_weight, NA_real_)
+```
 
 > Interpolating median incomes via weighted averaging is statistically imperfect (averaging medians). Flagged for future revision.
 
