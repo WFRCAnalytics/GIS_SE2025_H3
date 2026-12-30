@@ -3,7 +3,7 @@
   import { parentOf, piecesOf } from '../lib/pieces';
   import { placeName, rankAmongHomes } from '../lib/ranking.svelte';
   import { app } from '../lib/state.svelte';
-  import { RAMP, classOf, difference } from '../lib/variables';
+  import { colorOf, difference } from '../lib/variables';
   import { TILES } from './icons';
 
   let { index }: { index: number } = $props();
@@ -11,8 +11,6 @@
   const v = $derived(app.variable);
   const value = $derived(app.values[index]);
   const known = $derived(!Number.isNaN(value));
-  const here = $derived(known ? classOf(value, app.scale.breaks) : -1);
-  const colors = $derived(v.reversed ? RAMP.toReversed() : RAMP);
   const rank = $derived(known && v.better ? Math.floor(rankAmongHomes(v, app.values, value) * 100) : null);
   const pieces = $derived(piecesOf(v, app.blender, app.current));
   const parent = $derived(parentOf(v));
@@ -21,7 +19,7 @@
   /** The hexagon in focus, when the pointer is on another one. The box then compares the two. */
   const chosen = $derived(app.panel === 'hexagon' && app.hexagonIndex >= 0 && app.hexagonIndex !== index ? app.hexagonIndex : -1);
   const theirs = $derived(chosen < 0 ? NaN : app.values[chosen]);
-  const there = $derived(Number.isNaN(theirs) ? -1 : classOf(theirs, app.scale.breaks));
+  const gap = $derived(Number.isNaN(theirs) ? '' : difference(v, value, theirs));
   const change = $derived.by(() => {
     const [now, before] = [v.format(value), v.format(app.defaults[index])];
     if (now === before) return 'Same as with default weights';
@@ -33,6 +31,10 @@
   };
 </script>
 
+{#snippet hexagon(of: number, picked = false)}
+  <svg class={{ picked }} width="34" height="34" viewBox="-12 -12 24 24" aria-hidden="true"><polygon points="0,-10 8.66,-5 8.66,5 0,10 -8.66,5 -8.66,-5" fill={colorOf(v, of, app.scale.breaks)} /></svg>
+{/snippet}
+
 <div class="body">
   <div class="head">
     {#if Icon}<span class="icon"><Icon size={20} aria-hidden="true" /></span>{/if}
@@ -42,17 +44,21 @@
     </div>
   </div>
   {#if known}
-    <p class="value"><strong>{v.format(value)}</strong> {v.unit}</p>
     {#if app.panel === 'changed'}
+      <p class="value"><strong>{v.format(value)}</strong> {v.unit}</p>
       <p class="change">{change}</p>
     {:else}
-      <div class="scale" aria-hidden="true">{#each colors as c, k (c)}<span class={{ here: k === here }} style:background={c}>{#if k === there}<u></u>{/if}</span>{/each}</div>
       {#if chosen >= 0}
-        <div class="versus">
-          <span><u></u>Chosen hexagon</span><strong>{there < 0 ? 'No data' : v.format(theirs)}</strong>
-          {#if there >= 0}<span>Difference</span><strong>{difference(v, value, theirs)}</strong>{/if}
+        {const texts = $derived([v.format(value), gap ? v.format(theirs) : 'No data'])}
+        <div class={['versus', { long: texts.some((t) => t.length > 6) }]}>
+          <div>{@render hexagon(value)}<p><strong>{texts[0]}</strong><span class="muted">This one</span></p></div>
+          <div>{@render hexagon(theirs, true)}<p><strong>{texts[1]}</strong><span class="muted">Chosen</span></p></div>
         </div>
-      {:else if rank !== null}<p>{v.better} {rank}% of hexagons with homes</p>{/if}
+        {#if gap}<p class="gap">{gap} {gap === 'Same' ? 'as' : 'than'} the chosen one</p>{/if}
+      {:else}
+        <div class="single">{@render hexagon(value)}<p class="value"><strong>{v.format(value)}</strong> {v.unit}</p></div>
+        {#if rank !== null}<p>{v.better} {rank}% of hexagons with homes</p>{/if}
+      {/if}
       {#if chosen < 0 && parent && whole && !Number.isNaN(whole[index])}<p>Part of {parent.name}, which scores {parent.format(whole[index])} here</p>{/if}
       {#if pieces.length}
         <div class="pieces">
@@ -78,10 +84,18 @@
   .name { font-weight: 700; font-size: 14.5px; }
   .value { margin-top: 7px; color: var(--text-2); }
   .value strong { font-size: 25px; line-height: 1.1; font-weight: 800; letter-spacing: -0.01em; color: var(--text); }
-  .scale { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; align-items: center; height: 16px; margin: 6px 0 7px; }
-  .scale span { height: 6px; border-radius: 2px; }
-  .scale .here { height: 14px; border-radius: 4px; box-shadow: 0 0 0 2px var(--sheet), 0 0 0 3.5px var(--text); }
-  .pieces { display: grid; grid-template-columns: 1fr auto 52px; align-items: center; column-gap: 9px; row-gap: 5px; margin-top: 9px; }
+  .single { display: flex; align-items: center; gap: 9px; margin: 9px 0 7px; }
+  .single .value { margin: 0; }
+  /* Drawn to the edge of the text column, as the shape has air around it */
+  svg:not(.icon *) { margin-left: -2px; }
+  polygon { stroke: var(--text); stroke-width: 1.5; stroke-linejoin: round; }
+  .picked polygon { stroke: var(--accent); stroke-width: 3; }
+  .versus { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; }
+  .versus > div { flex: 1 0 auto; display: flex; align-items: center; gap: 7px; }
+  .versus strong { display: block; font-size: 21px; line-height: 1.1; font-weight: 800; letter-spacing: -0.01em; }
+  .long strong { font-size: 17px; }
+  .gap { margin-top: 8px; font-weight: 700; }
+  .pieces { display: grid; grid-template-columns: 1fr auto 52px; align-items: center; column-gap: 9px; row-gap: 5px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); }
   .pieces strong { text-align: right; }
   .pieces .wide { grid-column: 2 / -1; }
   /* A dot on a line. The line keeps half a dot free at each end, so 0 and 1 stay inside it */
@@ -91,12 +105,6 @@
   /* A hollow dot always stands for the chosen hexagon, in the blue of its outline on the map */
   u { width: 10px; height: 10px; border: 2px solid var(--accent); border-radius: 50%; }
   i u { position: absolute; top: 0; margin-left: -5px; }
-  .scale span { display: grid; place-items: center; }
-  .scale u { background: var(--sheet); }
-  .versus { display: grid; grid-template-columns: 1fr auto; gap: 3px 9px; margin-top: 9px; }
-  .versus span { display: flex; align-items: center; gap: 7px; }
-  .versus strong { text-align: right; }
-  .versus + .pieces { padding-top: 8px; border-top: 1px solid var(--line); }
   .change { margin-top: 5px; }
   .who { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 </style>
