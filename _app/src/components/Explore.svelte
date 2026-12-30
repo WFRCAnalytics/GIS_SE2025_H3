@@ -99,9 +99,9 @@
 <style>
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .tiles button { height: 74px; border: 0; border-radius: 10px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 12.5px; line-height: 1.2; text-align: center; font-weight: 600; color: var(--text-2); background: var(--field); }
-  .tiles button:hover { background: var(--field-2); }
+  .tiles button:hover { background: color-mix(in srgb, var(--field), var(--text) 7%); }
   .tiles .open { box-shadow: inset 0 0 0 2px var(--accent); }
-  .tiles button[aria-pressed='true'], .tiles .chosen { background: var(--accent); color: var(--on-accent); }
+  .tiles button[aria-pressed='true'], .tiles button.chosen { background: var(--accent); color: var(--on-accent); }
   .tiles span { max-width: 80px; }
   .intro button { display: inline; border: 0; background: none; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
   .group { border-top: 1px solid var(--line); padding-top: 9px; margin-top: -5px; }
