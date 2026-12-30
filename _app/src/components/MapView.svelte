@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cellsToMultiPolygon, gridDisk, latLngToCell } from 'h3-js';
+  import { cellToBoundary, cellsToMultiPolygon, gridDisk, latLngToCell } from 'h3-js';
   import { Map as MapLibreMap, NavigationControl, ScaleControl, setWorkerUrl, type FilterSpecification, type GeoJSONSource } from 'maplibre-gl';
   // MapLibre looks for its worker beside its own file, which bundling moves
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
@@ -7,11 +7,13 @@
   import { DEFAULT_WEIGHTS } from '../lib/blend';
   import { HexLayer } from '../lib/hexLayer';
   import { app, DEFAULT_OPACITY, SMALL_FROM_ZOOM } from '../lib/state.svelte';
-  import { CHANGE, NO_DATA, RAMP, classOf, variable } from '../lib/variables';
+  import { CHANGE, NO_DATA, RAMP, classOf } from '../lib/variables';
   import { mapImage } from '../lib/print.svelte';
   import { addOverlays, HOVER_LAYERS, OVERLAYS, showOverlay, showRoads } from '../lib/overlays';
   import LayersMenu from './LayersMenu.svelte';
+  import HexTip from './HexTip.svelte';
   import MapKey from './MapKey.svelte';
+  import Tip from './Tip.svelte';
 
   setWorkerUrl(workerUrl);
   const STYLES = { light: `${import.meta.env.BASE_URL}basemap/light.json`, dark: `${import.meta.env.BASE_URL}basemap/dark.json` };
@@ -24,10 +26,11 @@
 
   let container = $state<HTMLDivElement>();
   let width = $state(0);
+  let height = $state(0);
   let map: MapLibreMap | undefined;
   let layer: HexLayer | undefined;
   let styled = $state(false);
-  let hover = $state.raw<{ x: number; y: number; index: number } | null>(null);
+  let hover = $state.raw<{ x: number; y: number; index: number; outline: string } | null>(null);
   let transit = $state.raw<{ x: number; y: number; title: string; rows: string[] } | null>(null);
   let failed = $state('');
 
@@ -153,6 +156,7 @@
       const index = app.blender.data.index.get(id);
       return index === undefined ? undefined : { id, index };
     };
+    const outlineOf = (id: string) => cellToBoundary(id, true).map((c) => m.project(c as [number, number])).map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
     /** The stop or routes under the pointer, which matter more than the hexagon behind them. */
     const transitUnder = (x: number, y: number) => {
       const on = HOVER_LAYERS.filter((id) => (/^(st|commuter)/.test(id) ? app.overlays.stops : app.overlays.lines) && m.getLayer(id));
@@ -170,7 +174,7 @@
       transit = transitUnder(e.point.x, e.point.y);
       const at = under(e);
       m.getCanvas().style.cursor = at ? 'pointer' : '';
-      hover = at ? { x: e.point.x, y: e.point.y, index: at.index } : null;
+      hover = at ? { x: e.point.x, y: e.point.y, index: at.index, outline: hover?.index === at.index ? hover.outline : outlineOf(at.id) } : null;
     });
     const clear = () => {
       hover = null;
@@ -244,33 +248,19 @@
     }
     app.flyTo = null;
   });
-
-  const parts = $derived((app.variable.parts ?? []).map((id) => ({ ...variable(id), values: variable(id).compute(app.blender, app.current) })));
-  const tip = $derived.by(() => {
-    if (!hover || app.status !== 'ready' || hover.index >= app.blender.data.n) return null;
-    const { data } = app.blender;
-    const value = app.values[hover.index];
-    const rows = [Number.isNaN(value) ? 'No data' : `${app.variable.format(value)} ${app.variable.unit}`];
-    if (app.panel === 'changed' && !Number.isNaN(value)) rows.push(`${app.variable.format(app.defaults[hover.index])} with default weights`);
-    else if (!Number.isNaN(value)) for (const p of parts) rows.push(`${p.name} ${p.format(p.values[hover.index])}`);
-    return { place: data.places[data.place[hover.index]] ?? `${data.counties[data.county[hover.index]] ?? 'Unincorporated'} County`, rows };
-  });
 </script>
 
 <div class="map">
-  <div class="canvas" bind:this={container} bind:clientWidth={width} role="application" aria-label="Map of {app.variable.name.toLowerCase()} by hexagon"></div>
+  <div class="canvas" bind:this={container} bind:clientWidth={width} bind:clientHeight={height} role="application" aria-label="Map of {app.variable.name.toLowerCase()} by hexagon"></div>
   {#if failed}<p class="failed">{failed}</p>{/if}
   {#if transit}
-    <div class={['tip', { flip: transit.x > width - 260 }]} style:left="{transit.x}px" style:top="{transit.y}px">
+    <Tip x={transit.x} y={transit.y} within={[width, height]}>
       <strong>{transit.title}</strong>
-      {#each transit.rows as row (row)}<span>{row}</span>{/each}
-    </div>
-  {:else if tip && hover}
-    <div class={['tip', { flip: hover.x > width - 220 }]} style:left="{hover.x}px" style:top="{hover.y}px">
-      <strong>{tip.rows[0]}</strong>
-      {#each tip.rows.slice(1) as row (row)}<span>{row}</span>{/each}
-      <span class="muted">{tip.place}</span>
-    </div>
+      {#each transit.rows as row (row)}<p>{row}</p>{/each}
+    </Tip>
+  {:else if hover && app.status === 'ready' && hover.index < app.blender.data.n}
+    <svg class="hover" aria-hidden="true"><polygon points={hover.outline} /><polygon points={hover.outline} /></svg>
+    <Tip x={hover.x} y={hover.y} within={[width, height]}><HexTip index={hover.index} /></Tip>
   {/if}
   <LayersMenu />
   {#if app.status === 'ready'}<MapKey {fades} defaults={DEFAULT_WEIGHTS[app.level]} />{/if}
@@ -280,7 +270,9 @@
   .map { flex: 1; min-width: 0; min-height: 0; position: relative; background: var(--field); }
   .canvas { position: absolute; inset: 0; }
   .failed { position: absolute; inset: 30% 20px auto; text-align: center; }
-  .tip { position: absolute; z-index: 5; pointer-events: none; transform: translate(14px, 14px); display: flex; flex-direction: column; background: var(--sheet); border-radius: 9px; box-shadow: var(--shadow); padding: 7px 11px; font-size: 13.5px; line-height: 1.35; white-space: nowrap; }
-  .tip.flip { transform: translate(calc(-100% - 14px), 14px); }
-  @media (hover: none) { .tip { display: none; } }
+  /* The outline of the hexagon under the pointer, dark over light so it shows on every color */
+  .hover { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .hover polygon { fill: none; stroke: #fff; stroke-width: 4.5; stroke-linejoin: round; }
+  .hover polygon + polygon { stroke: #14232e; stroke-width: 2; }
+  @media (hover: none) { .hover { display: none; } }
 </style>
