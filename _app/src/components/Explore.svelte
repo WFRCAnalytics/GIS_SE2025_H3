@@ -1,12 +1,12 @@
 <script lang="ts">
   import { ChevronDown, ChevronUp } from '@lucide/svelte';
-  import { MAX_RINGS, RING_MILES } from '../lib/blend';
+  import { RING_MILES } from '../lib/blend';
   import { app, type Size } from '../lib/state.svelte';
   import { MORE_GROUPS } from '../lib/variables';
   import Histogram from './Histogram.svelte';
   import Modes from './Modes.svelte';
   import ShareView from './ShareView.svelte';
-  import WeightBars from './WeightBars.svelte';
+  import WeightSummary from './WeightSummary.svelte';
   import { TILES } from './icons';
 
   let open = $state(false);
@@ -54,7 +54,7 @@
         <h2 class="grow">{heading}</h2>
         {#if app.range}<button class="link-btn small" onclick={() => (app.range = null)}>Show all</button>{/if}
       </div>
-      <Histogram bins={app.histogram} scale={app.scale} variable={v} median={app.median} height={100} range={app.range} onrange={(r) => (app.range = r)}
+      <Histogram bins={app.histogram} scale={app.scale} variable={v} median={app.median} height={96} range={app.range} onrange={(r) => (app.range = r)}
         label="Chart of {people} by {v.name.toLowerCase()}. Half are {v.reversed ? 'within' : 'above'} {amount(app.median)}." />
       <p class="small note">
         {#if app.range}
@@ -76,7 +76,7 @@
           </div>
           <button class="btn2" onclick={() => (app.panel = 'weights')}>Adjust</button>
         </div>
-        <WeightBars weights={app.current} slots={MAX_RINGS[app.level] + 1} height={46} />
+        <WeightSummary weights={app.current} />
       {:else}
         <h2>Each hexagon on its own</h2>
         <p class="small muted">{v.kind === 'count' ? 'This is a plain count' : 'This measure describes one spot'}, so neighbor weights do not change it.</p>
