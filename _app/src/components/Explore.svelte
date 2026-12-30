@@ -5,6 +5,7 @@
   import { MORE_GROUPS } from '../lib/variables';
   import Histogram from './Histogram.svelte';
   import Modes from './Modes.svelte';
+  import ShareView from './ShareView.svelte';
   import WeightBars from './WeightBars.svelte';
   import { TILES } from './icons';
 
@@ -81,13 +82,16 @@
         <p class="small muted">{v.kind === 'count' ? 'This is a plain count' : 'This measure describes one spot'}, so neighbor weights do not change it.</p>
       {/if}
     </div>
-    <div class="rule row size">
-      <h2 class="grow">Hexagon size</h2>
-      <div class="seg" role="group" aria-label="Hexagon size">
-        {#each sizes as [id, name] (id)}<button aria-pressed={app.size === id} onclick={() => (app.size = id)}>{name}</button>{/each}
+    <div class="foot">
+      <div class="rule row size">
+        <h2 class="grow">Hexagon size</h2>
+        <div class="seg" role="group" aria-label="Hexagon size">
+          {#each sizes as [id, name] (id)}<button aria-pressed={app.size === id} onclick={() => (app.size = id)}>{name}</button>{/each}
+        </div>
       </div>
+      {#if app.held}<p class="small muted held">Auto stays on small while your own weights are in use.</p>{/if}
+      <div class="share"><ShareView primary /></div>
     </div>
-    {#if app.held}<p class="small muted held">Auto stays on small while your own weights are in use.</p>{/if}
   {/if}
 </div>
 
@@ -108,8 +112,15 @@
   .head { margin-bottom: 10px; min-height: 27px; }
   .note { margin-top: 8px; }
   .weights { margin-bottom: 8px; line-height: 1.3; }
-  .size { margin-top: auto; }
   .held { margin-top: -6px; }
   .btn2 { min-height: 38px; }
   @media (max-width: 760px) { .group button { min-height: 40px; } }
+  /* Size and sharing stay in sight however far the panel scrolls */
+  .foot { position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; gap: 12px; margin: auto -20px -20px; padding: 0 20px 16px; background: var(--sheet); }
+  .share > :global(.btn) { width: 100%; }
+  /* A phone has room to pin only the button */
+  @media (max-width: 760px) {
+    .foot { display: contents; }
+    .share { position: sticky; bottom: 0; z-index: 1; margin: 0 -20px -20px; padding: 10px 20px; background: var(--sheet); border-top: 1px solid var(--line); }
+  }
 </style>
