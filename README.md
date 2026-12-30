@@ -19,6 +19,48 @@ The raw SE inputs (population, households, residential units, total jobs, and th
 
 The D-variable framework originates from Cervero & Kockelman (1997) and has been refined by Ewing & Cervero (2010). These six dimensions collectively describe the built environment features most strongly associated with mode choice and vehicle miles traveled.
 
+## How it works
+
+`index.R` measures everything once, on the smallest hexagons, and builds the rest from there.
+
+```mermaid
+flowchart TB
+    subgraph sources["1 · Sources"]
+        direction LR
+        se["<b>Homes and jobs</b><br/>WFRC land use model<br/>and Utah travel model"]
+        places["<b>Streets, centers,<br/>services and parks</b><br/>WFRC and UGRC"]
+        census["<b>Income and rent</b><br/>Census Bureau"]
+        hui["<b>Housing inventory</b><br/>WFRC"]
+        gtfs["<b>Transit schedule</b><br/>UTA"]
+    end
+
+    small["<b>2 · Measure</b><br/>each input once, on the<br/>48,404 Small hexagons"]
+    larger["<b>3 · Add up</b><br/>to Medium, Large<br/>and Super hexagons"]
+    blend["<b>4 · Blend</b><br/>each input with<br/>its neighbors"]
+    formulas["<b>5 · Calculate</b><br/>the six D variables<br/>at all four sizes"]
+
+    files[("<b>GeoPackage and<br/>geodatabase</b>")]
+    app(["<b>Urban Form Explorer</b><br/>blends in the browser, so<br/>anyone can set the weights"])
+
+    se & places & census & hui & gtfs --> small
+    small --> larger
+    larger -- plain inputs --> app
+    larger --> blend
+    larger -- raw --> formulas
+    blend -- smoothed --> formulas
+    formulas --> files
+
+    classDef source fill:#e3edf4,stroke:#1f5a8a,color:#10303e
+    classDef step fill:#1f5a8a,stroke:#10303e,color:#ffffff
+    classDef output fill:#17726f,stroke:#0c4a48,color:#ffffff
+    class se,places,census,hui,gtfs source
+    class small,larger,blend,formulas step
+    class files,app output
+    style sources fill:none,stroke:#7d98a8
+```
+
+Inputs are blended *before* the formulas run, so a hexagon with two homes never counts as much as one with two hundred.
+
 ## Methodology
 
 ### Why spatial smoothing?
