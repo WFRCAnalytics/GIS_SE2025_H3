@@ -15,6 +15,7 @@ npm run preview  # serve the production build
 npm run basemap  # refresh the basemap styles from UGRC
 npm run extents  # refresh city and county extents from UGRC
 npm run check:python  # run the Python shown in the documentation
+npm run check:duckdb  # run the DuckDB shown in the documentation
 ```
 
 Node 24 or newer is needed, because the tests use its built-in SQLite and TypeScript support.

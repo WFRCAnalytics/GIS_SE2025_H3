@@ -680,9 +680,12 @@ d_variables <- list(smoothed = blended_hexes, raw = st_drop_geometry(hexes)) |>
   # The published names of the seven destination parts have no "_smoothed"
   rename_with(\(x) str_remove(x, "_smoothed$"), matches("^destinations_.+_smoothed$"))
 
-## Put the results on the map, next to the SE counts
+## Put the results on the map, next to the counts they are calculated from
 results <- hexes |>
-  select(level, hex_id, all_of(se_counts), Shape_Length, Shape_Area, hh_weight) |>
+  select(
+    level, hex_id, all_of(se_counts), Shape_Length, Shape_Area, hh_weight,
+    income_low, income_mid, income_high, mf_units, total_units, renter_under30, renter_total
+  ) |>
   left_join(d_variables, join_by(level, hex_id))
 
 # 7. Look at the Results -------------------------------------------------------

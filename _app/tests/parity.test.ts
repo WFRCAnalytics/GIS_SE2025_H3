@@ -46,6 +46,9 @@ for (const id of LEVELS) {
     if (v.blended) compare(`${v.id}, hexagon only`, `${v.field.replace(/_smoothed$/, '')}_raw`, v.compute(blender, [1]));
   }
 
+  for (const c of ['income_low', 'income_mid', 'income_high', 'mf_units', 'total_units', 'renter_under30', 'renter_total'])
+    compare(c, c, data.columns.get(c)!);
+
   test(`${id} wider reach keeps the inner rings the same`, () => {
     const before = blender.blend('total_jobs', DEFAULT_WEIGHTS[id]);
     blender.blend('total_jobs', taper(MAX_RINGS[id]));

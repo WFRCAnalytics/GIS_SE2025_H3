@@ -378,6 +378,18 @@ Each amenity is also stored as its own smoothed + raw column pair for per-amenit
 | `destinations_ems` | numeric | EMS station presence flag 0/1 (smoothed) |
 | `destinations_ems_raw` | numeric | EMS station presence flag 0/1 (raw) |
 
+### Counts behind the shares
+
+The Income Diversity Index and the Attainability Index are ratios of these counts. They are plain values for each hexagon, not smoothed, so both measures can be recalculated with other neighbor weights: blend the counts first, then divide.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `income_low` / `income_mid` / `income_high` | numeric | Households in the lower, middle and higher income tier |
+| `mf_units` | numeric | Multifamily units in the Housing Unit Inventory |
+| `total_units` | numeric | All units in the Housing Unit Inventory (a separate source from `residential_units`) |
+| `renter_under30` | numeric | Renter households paying under 30% of income on rent |
+| `renter_total` | numeric | Renter households whose rent share is known |
+
 ### Raw SE columns
 
 The original SE inputs are passed through unchanged at L9 and summed from the L9 children at coarser levels (see [Coarser levels](#coarser-levels)). They are single counts — there is no smoothed/raw distinction — and are explorable in the app under the **Socioeconomic**, **Jobs (Summary)**, and **Jobs by Sector** groups.

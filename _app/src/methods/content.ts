@@ -16,7 +16,6 @@ export interface Step {
   /** One line of arithmetic and its result. */
   sum?: [string, string];
   r?: string;
-  sql?: string;
 }
 export interface Topic {
   id: string;
@@ -29,26 +28,6 @@ export interface Topic {
 }
 
 const n = (v: number, digits = 0) => v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-
-const NEAR_SQL = `CREATE TABLE near AS
-SELECT h.hex_id AS center,
-  unnest(h3_grid_ring(h.hex_id,
-         k::INTEGER)) AS hex_id,
-  CASE k WHEN 0 THEN 0.4
-         WHEN 1 THEN 0.3 / 6
-         WHEN 2 THEN 0.2 / 12
-         ELSE 0.1 / 18 END AS weight
-FROM hex h, range(4) r(k);`;
-const LOAD_SQL = `INSTALL spatial; LOAD spatial;
-INSTALL h3 FROM community; LOAD h3;
-CREATE TABLE hex AS
-SELECT * EXCLUDE geom
-FROM ST_Read('wfrc_se_2025_rtp23.gpkg',
-  layer = 'wfrc_se_2025_rtp23_l9');`;
-const measureSql = (formula: string) => `SELECT center,
-  ${formula}
-FROM near JOIN hex USING (hex_id)
-GROUP BY center;`;
 
 export function topics(b: Blender): Topic[] {
   const at = b.data.index.get(EXAMPLE) ?? 0;
@@ -70,9 +49,9 @@ export function topics(b: Blender): Topic[] {
       id: 'density', menu: 'Activity density', variableId: 'density', title: 'How many homes and jobs are nearby?',
       lead: 'Activity density counts homes and jobs together, because both bring people and trips. Here is the full sum for one real hexagon in Sugar House.',
       steps: [
-        { title: 'Count what is in the hexagon', text: `It has ${n(own('residential_units'))} homes and ${n(own('total_jobs'))} jobs. One small hexagon covers about 0.04 square mile.`, r: 'hexes |>\n  filter(hex_id == my_hexagon) |>\n  select(residential_units, total_jobs)', sql: LOAD_SQL },
-        { title: 'Blend in the neighbors', text: `Nearby hexagons count too, less with distance. The blend is ${n(near('residential_units'), 1)} homes and ${n(jobs, 1)} jobs.`, rings: [['residential_units', 'Homes'], ['total_jobs', 'Jobs']], r: '# weight: the share of each neighbor, by ring\nblended_hexes <- neighbors |>\n  left_join(hexes, join_by(neighbor == hex_id)) |>\n  summarise(\n    across(c(residential_units, total_jobs),\n           \\(x) sum(x * weight, na.rm = TRUE)),\n    .by = hex_id\n  )', sql: NEAR_SQL },
-        { title: 'Put jobs on the same scale, then divide by area', text: 'The regional model has 1.8 jobs per household, so 1.8 jobs count as one home.', sum: [`(${n(near('residential_units'), 1)} + ${n(jobs, 1)} ÷ 1.8) ÷ ${HEX_AREA.l9}`, `${n(result('density'))} per square mile`], r: 'mutate(density =\n  (residential_units + total_jobs / 1.8) /\n    hex_area_sqmi)', sql: measureSql('sum(weight * (residential_units\n    + total_jobs / 1.8)) / 0.0406\n    AS density') },
+        { title: 'Count what is in the hexagon', text: `It has ${n(own('residential_units'))} homes and ${n(own('total_jobs'))} jobs. One small hexagon covers about 0.04 square mile.`, r: 'hexes |>\n  filter(hex_id == my_hexagon) |>\n  select(residential_units, total_jobs)' },
+        { title: 'Blend in the neighbors', text: `Nearby hexagons count too, less with distance. The blend is ${n(near('residential_units'), 1)} homes and ${n(jobs, 1)} jobs.`, rings: [['residential_units', 'Homes'], ['total_jobs', 'Jobs']], r: '# weight: the share of each neighbor, by ring\nblended_hexes <- neighbors |>\n  left_join(hexes, join_by(neighbor == hex_id)) |>\n  summarise(\n    across(c(residential_units, total_jobs),\n           \\(x) sum(x * weight, na.rm = TRUE)),\n    .by = hex_id\n  )' },
+        { title: 'Put jobs on the same scale, then divide by area', text: 'The regional model has 1.8 jobs per household, so 1.8 jobs count as one home.', sum: [`(${n(near('residential_units'), 1)} + ${n(jobs, 1)} ÷ 1.8) ÷ ${HEX_AREA.l9}`, `${n(result('density'))} per square mile`], r: 'mutate(density =\n  (residential_units + total_jobs / 1.8) /\n    hex_area_sqmi)' },
       ],
       care: 'At the edge of the map, missing neighbors count as zero, so density there runs low.',
     },
@@ -80,9 +59,9 @@ export function topics(b: Blender): Topic[] {
       id: 'mix', menu: 'Land use diversity', variableId: 'mix', title: 'Are homes and jobs in balance?',
       lead: 'Where homes and jobs sit close together, more daily trips can be short. This score runs from 0, only one of the two, to 1, a perfect balance.',
       steps: [
-        { title: 'Blend households and jobs with the neighbors', text: `Around our hexagon that gives ${n(near('households'), 1)} households and ${n(jobs, 1)} jobs.`, rings: [['households', 'Households'], ['total_jobs', 'Jobs']], r: 'blended_hexes <- neighbors |>\n  left_join(hexes, join_by(neighbor == hex_id)) |>\n  summarise(\n    across(c(households, total_jobs),\n           \\(x) sum(x * weight, na.rm = TRUE)),\n    .by = hex_id\n  )', sql: NEAR_SQL },
+        { title: 'Blend households and jobs with the neighbors', text: `Around our hexagon that gives ${n(near('households'), 1)} households and ${n(jobs, 1)} jobs.`, rings: [['households', 'Households'], ['total_jobs', 'Jobs']], r: 'blended_hexes <- neighbors |>\n  left_join(hexes, join_by(neighbor == hex_id)) |>\n  summarise(\n    across(c(households, total_jobs),\n           \\(x) sum(x * weight, na.rm = TRUE)),\n    .by = hex_id\n  )' },
         { title: 'Work out how many jobs would balance the homes', text: `Balance means 1.8 jobs for each household, the regional average, so these households would need ${n(expected)} jobs.`, r: 'mutate(jobs_expected = households * 1.8)' },
-        { title: 'Divide the smaller by the larger', text: 'Too many jobs lowers the score just as too few does.', sum: [`${n(Math.min(expected, jobs))} ÷ ${n(Math.max(expected, jobs))}`, n(result('mix'), 2)], r: 'mutate(diversity =\n  pmin(jobs_expected, total_jobs) /\n    pmax(jobs_expected, total_jobs))', sql: measureSql('least(sum(weight * households) * 1.8,\n        sum(weight * total_jobs))\n  / greatest(sum(weight * households) * 1.8,\n        sum(weight * total_jobs)) AS mix') },
+        { title: 'Divide the smaller by the larger', text: 'Too many jobs lowers the score just as too few does.', sum: [`${n(Math.min(expected, jobs))} ÷ ${n(Math.max(expected, jobs))}`, n(result('mix'), 2)], r: 'mutate(diversity =\n  pmin(jobs_expected, total_jobs) /\n    pmax(jobs_expected, total_jobs))' },
       ],
       care: 'It compares homes and jobs only, not parks, shops or other uses. A low score is not a fault. A quiet residential street and an airport both score near zero.',
     },
@@ -92,7 +71,7 @@ export function topics(b: Blender): Topic[] {
       steps: [
         { title: 'Score each crossing', text: 'A four-way crossing earns 1 point. A three-way crossing earns half, because it adds fewer choices.', r: '# IntScore comes from the WFRC\n# Street Intersection Density 2025 layer' },
         { title: 'Give each small hexagon its share', text: `The source layer has one score per medium hexagon. Each of the seven small hexagons inside gets one seventh. Ours gets ${n(own('design_raw'), 2)} points.`, r: 'hexes |>\n  left_join(street_scores, join_by(l8_id)) |>\n  mutate(design = design / 7)' },
-        { title: 'Blend in the neighbors', text: `The result is ${n(result('streets'), 2)} points.`, rings: [['design_raw', 'Points']], r: 'summarise(\n  design = sum(design * weight, na.rm = TRUE),\n  .by = hex_id\n)', sql: `${NEAR_SQL}\n\n${measureSql('sum(weight * design_raw) AS streets')}` },
+        { title: 'Blend in the neighbors', text: `The result is ${n(result('streets'), 2)} points.`, rings: [['design_raw', 'Points']], r: 'summarise(\n  design = sum(design * weight, na.rm = TRUE),\n  .by = hex_id\n)' },
       ],
       care: 'Scores are points per hexagon, so each size scores about seven times higher than the one below it. Compare places at one size only.',
     },
@@ -102,7 +81,7 @@ export function topics(b: Blender): Topic[] {
       steps: [
         { title: 'Measure overlap with a regional center', text: `The Wasatch Choice Vision maps the centers. Metropolitan centers count fully, urban centers 0.8, city centers 0.6, neighborhood centers 0.4, and employment, retail and education districts 0.2. After blending, our hexagon has ${n(near('destinations_center_raw'), 2)}.`, r: 'center_weights <- tribble(\n  ~CenterType,           ~tier_weight,\n  "Metropolitan Center",          1.0,\n  "Urban Center",                 0.8,\n  "City Center",                  0.6,\n  "Neighborhood Center",          0.4,\n  "Employment District",          0.2,\n  ...\n)' },
         { title: 'Check for six services', text: `Health care, a high school, a grocery store, a city hall or county office, a park and an ambulance station. Each is present or not. The blended average here is ${n(amenities / 6, 2)}.`, r: 'mutate(amenities = (\n  destinations_health + destinations_school +\n  destinations_grocery + destinations_cityhall +\n  destinations_park + destinations_ems) / 6)' },
-        { title: 'Combine them', text: 'Centers count for 60% and services for 40%.', sum: [`0.6 × ${n(near('destinations_center_raw'), 3)} + 0.4 × ${n(amenities / 6, 3)}`, n(result('destinations'), 2)], r: 'mutate(destinations =\n  0.6 * destinations_center + 0.4 * amenities)', sql: `${NEAR_SQL}\n\n${measureSql('sum(weight * destinations_raw) AS destinations')}` },
+        { title: 'Combine them', text: 'Centers count for 60% and services for 40%.', sum: [`0.6 × ${n(near('destinations_center_raw'), 3)} + 0.4 × ${n(amenities / 6, 3)}`, n(result('destinations'), 2)], r: 'mutate(destinations =\n  0.6 * destinations_center + 0.4 * amenities)' },
       ],
       care: 'This shows whether something is there, not how good it is, how many there are or whether you can walk to it.',
     },
@@ -141,10 +120,11 @@ export function topics(b: Blender): Topic[] {
       steps: [
         { title: 'Start from the Census', text: 'The American Community Survey, 2019 to 2023, gives the median for each block group. Block groups have uneven shapes, and most are larger than our hexagons.', r: 'tidycensus::get_acs(\n  geography = "block group",\n  variables = "B19013_001", year = 2023)' },
         { title: 'Carry it over to the hexagons', text: 'Each hexagon with homes takes the figure of the block group around its center, so nearby hexagons often share one value.', sum: ['Our hexagon', variable('income').format(result('income', [1]))], r: 'interpolate_pw(\n  from = bg_income, to = hexes,\n  to_id = "hex_id", extensive = FALSE,\n  weights = hexes["hh_weight"],\n  weight_column = "hh_weight",\n  weight_placement = "surface"\n)' },
-        { title: 'Average with the neighbors that have a figure', text: 'A park or a lake has no income, which is not the same as an income of zero, so places without a figure are left out. A hexagon without its own takes the average of its neighbors.', sum: ['With its neighbors', variable('income').format(result('income'))], r: '# has_income is 1 with an income, 0 without\nsummarise(\n  across(c(demographics, has_income),\n         \\(x) sum(x * weight, na.rm = TRUE)),\n  .by = hex_id\n) |>\n  mutate(demographics =\n    demographics / has_income)', sql: `${LOAD_SQL}\n\n${NEAR_SQL}\n\n${measureSql('sum(weight * demographics_raw)\n    / sum(weight) FILTER (\n      demographics_raw IS NOT NULL)\n    AS income')}` },
+        { title: 'Average with the neighbors that have a figure', text: 'A park or a lake has no income, which is not the same as an income of zero, so places without a figure are left out. A hexagon without its own takes the average of its neighbors.', sum: ['With its neighbors', variable('income').format(result('income'))], r: '# has_income is 1 with an income, 0 without\nsummarise(\n  across(c(demographics, has_income),\n         \\(x) sum(x * weight, na.rm = TRUE)),\n  .by = hex_id\n) |>\n  mutate(demographics =\n    demographics / has_income)' },
       ],
       care: 'Averaging medians is an approximation. Some hexagons without homes show an income taken from the homes around them.',
     },
+    { id: 'sources', menu: 'Data sources', title: 'Where the data comes from', lead: 'The exact address of every source, with the filter and field we use. Open a service address to see its fields and query it yourself.' },
     { id: 'limits', menu: 'Limits to know', title: 'What these numbers cannot tell you', lead: 'The measures describe places. They do not grade them, and a low value is not a bad neighborhood.' },
     { id: 'rebuild', menu: 'Rebuild it yourself', title: 'Rebuild it yourself', lead: 'Every input, setting and line of code is public. One R script takes the source data to the finished map and files.' },
   ];

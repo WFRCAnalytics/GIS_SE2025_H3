@@ -388,6 +388,9 @@ Each layer contains all original SE columns (the raw counts above) plus:
 | `attain_mf_share_smoothed` / `_raw` | Multifamily share of HUI units in the hex, 0–1 |
 | `attain_renter_afford_smoothed` / `_raw` | Renter share paying <30% income on rent (B25070), 0–1 |
 | `attainability_index_smoothed` / `_raw` | Rental Housing Attainability Index, 0–100 |
+| `income_low`, `income_mid`, `income_high` | Households in each income group, not smoothed |
+| `mf_units`, `total_units` | Multifamily and all units in the Housing Unit Inventory, not smoothed |
+| `renter_under30`, `renter_total` | Renters paying under 30% of income, and all renters with a known share, not smoothed |
 
 ---
 

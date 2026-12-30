@@ -11,8 +11,11 @@
   import { app } from '../lib/state.svelte';
   import { variable } from '../lib/variables';
   import { EXAMPLE, topics, type Topic } from './content';
+  import { DUCKDB } from './duckdb';
   import { PYTHON } from './python';
   import Picture from './Picture.svelte';
+  import Sources from './Sources.svelte';
+  import { BOUNDARIES, MAP_LAYERS, MEASURES } from './sources';
 
   type Language = 'off' | 'r' | 'python' | 'sql';
   let language = $state<Language>('off');
@@ -22,8 +25,6 @@
   const topic = $derived<Topic | undefined>(list.find((t) => t.id === app.topic) ?? list[0]);
   const next = $derived(topic && list[list.indexOf(topic) + 1]);
   const measures = $derived(list.filter((t) => t.variableId && variable(t.variableId).kind === 'measure'));
-  const hasSql = $derived(!!topic?.steps?.some((s) => s.sql));
-  const shown = $derived<Language>(language === 'sql' && !hasSql ? 'r' : language);
   const fades = [0.95, 0.79, 0.64, 0.48];
   const ringNames = ['This hexagon', '6 next door', '12 beyond', '18 at the edge'];
 
@@ -64,18 +65,7 @@
     ['opacity', 'Hexagon opacity, from 0 to 100', '60'],
     ['layers', 'Map layers to switch on', OVERLAYS.map((o) => o.id).join(', ')],
   ];
-  const sources = [
-    ['Homes, households and jobs', 'WFRC land use model, 2025', 'Density, land use diversity, income weights'],
-    ['Zone totals outside the core area', 'Utah statewide travel model, 2025', 'Six added counties'],
-    ['Street intersections', 'WFRC, 2025', 'Street connectivity'],
-    ['Centers', 'Wasatch Choice Vision', 'Destination choices'],
-    ['Schools, parks, health care, groceries, civic buildings', 'WFRC and the State of Utah', 'Destination choices'],
-    ['Transit schedules', 'UTA GTFS feed', 'Transit access'],
-    ['Transit lines, stops and riders', 'UTA, listed by UGRC', 'Map layers only'],
-    ['Basemap, county and city boundaries', 'UGRC', 'Map layers only'],
-    ['Income and rent burden', 'Census ACS, 2019 to 2023', 'Income, income diversity, housing attainability'],
-    ['Housing inventory', 'WFRC Housing Unit Inventory', 'Housing attainability'],
-  ];
+  const menu = $derived(Object.fromEntries(list.map((t) => [t.id, t.menu])));
 </script>
 
 <div class="page">
@@ -99,10 +89,10 @@
         {#if topic.steps}
           <div class="row show"><strong class="small">Show code</strong>
             <div class="seg" role="group" aria-label="Show code">
-              <button aria-pressed={shown === 'off'} onclick={() => (language = 'off')}>Off</button>
-              <button aria-pressed={shown === 'r'} aria-label="R" title="R" onclick={() => (language = 'r')}><LanguageIcon id="r" /></button>
-              <button aria-pressed={shown === 'python'} aria-label="Python" title="Python" onclick={() => (language = 'python')}><LanguageIcon id="python" /></button>
-              {#if hasSql}<button aria-pressed={shown === 'sql'} aria-label="DuckDB" title="DuckDB" onclick={() => (language = 'sql')}><LanguageIcon id="sql" /></button>{/if}
+              <button aria-pressed={language === 'off'} onclick={() => (language = 'off')}>Off</button>
+              <button aria-pressed={language === 'r'} aria-label="R" title="R" onclick={() => (language = 'r')}><LanguageIcon id="r" /></button>
+              <button aria-pressed={language === 'python'} aria-label="Python" title="Python" onclick={() => (language = 'python')}><LanguageIcon id="python" /></button>
+              <button aria-pressed={language === 'sql'} aria-label="DuckDB" title="DuckDB" onclick={() => (language = 'sql')}><LanguageIcon id="sql" /></button>
             </div>
           </div>
         {:else if topic.id === 'start'}
@@ -113,8 +103,8 @@
       {#if topic.steps}
         <ol class="steps">
           {#each topic.steps as s, k (s.title)}
-            {const code = $derived(shown === 'r' ? s.r : shown === 'sql' ? s.sql : shown === 'python' ? PYTHON[topic!.id]?.[k] : undefined)}
-            <li class={{ coded: shown !== 'off' }}>
+            {const code = $derived(language === 'r' ? s.r : language === 'sql' ? DUCKDB[topic!.id]?.[k] : language === 'python' ? PYTHON[topic!.id]?.[k] : undefined)}
+            <li class={{ coded: language !== 'off' }}>
               <span class="number">{k + 1}</span>
               <div>
                 <h2>{s.title}</h2>
@@ -131,10 +121,11 @@
                 {/if}
                 {#if s.sum}<p class="sum">{s.sum[0]} = <strong>{s.sum[1]}</strong></p>{/if}
               </div>
-              {#if code && shown !== 'off'}<CodeBlock {code} language={shown} />{/if}
+              {#if typeof code === 'string' && language !== 'off'}<CodeBlock {code} {language} />{:else if code}<p class="small muted no-code">{(code as { note: string }).note}</p>{/if}
             </li>
           {/each}
         </ol>
+        <section class="sources"><h2>Data sources</h2><Sources sources={MEASURES.filter((s) => s.topics?.includes(topic.id))} /></section>
       {:else if topic.id === 'start'}
         <div class="overview">
           {#each measures as t (t.id)}
@@ -163,6 +154,10 @@
           <section><h2>Some places have no value</h2><p>Gray hexagons have nothing to measure, such as income where nobody lives nearby. The housing inventory does not cover Cache County, so housing attainability is blank there.</p></section>
           <section><h2>Distances are straight lines</h2><p>Freeways, rivers and rail lines can make the real trip much longer.</p></section>
         </div>
+      {:else if topic.id === 'sources'}
+        <section class="sources"><h2>Behind the measures</h2><Sources sources={MEASURES} {menu} /></section>
+        <section class="sources"><h2>Behind the hexagon grid and place names</h2><Sources sources={BOUNDARIES} /></section>
+        <section class="sources"><h2>Used by the map only</h2><p>These load live and do not affect any number.</p><Sources sources={MAP_LAYERS} /></section>
       {:else if topic.id === 'help'}
         <div class="columns">
           <section><h2>Pick a variable</h2><p>Seven main measures sit at the top of the panel. “More variables” opens the rest, including income, each service, housing and jobs by sector.</p></section>
@@ -194,9 +189,9 @@
             <div class="row links"><a class="btn2" href={filePage('index.R')} target="_blank" rel="noopener"><GitHub />See the script</a><a class="btn2" href={filePage('D_VARIABLE_CALCULATIONS.md')} target="_blank" rel="noopener">Technical reference</a></div>
           </section>
           <section>
-            <h2>What goes in</h2>
-            <div class="scroll"><table class="table"><thead><tr><th>Data</th><th>Source</th><th>Used for</th></tr></thead><tbody>{#each sources as [a, b, c] (a)}<tr><th>{a}</th><td>{b}</td><td>{c}</td></tr>{/each}</tbody></table></div>
-            <h2 class="gap">How we check the map</h2><p>This site blends the neighbors in your browser. A test compares all 32 variables at both hexagon sizes with the published files, and they match.</p>
+            <h2>What goes in</h2><p>Every source has its own address, filter and field listed. The script downloads each one once and keeps the copy in the repository.</p>
+            <div class="row links"><a class="btn2" href="#methods/sources">See all data sources</a></div>
+            <h2 class="gap">How we check the map</h2><p>This site blends the neighbors in your browser. A test compares all 32 variables at all four hexagon sizes with the published files, and they match.</p>
           </section>
         </div>
       {/if}
@@ -228,6 +223,7 @@
   .steps { list-style: none; margin: 0; padding: 0; }
   .steps li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 16px; border-top: 1px solid var(--line); padding: 18px 0 22px; }
   .steps li.coded { grid-template-columns: 34px minmax(0, 1fr) minmax(0, 420px); }
+  .no-code { border-left: 3px solid var(--line-strong); padding-left: 14px; align-self: start; }
   .number { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--frame); color: #fff; font-weight: 700; }
   .steps h2 { font-size: 20px; margin: 3px 0 4px; }
   .steps p { max-width: 66ch; }
@@ -236,6 +232,9 @@
   .scroll { overflow-x: auto; }
   .steps .sum { font-size: 18px; margin-top: 8px; font-weight: 600; }
   .sum strong { color: var(--accent); }
+  .sources { padding: 6px 0 26px; }
+  .sources > h2 { font-size: 20px; margin-bottom: 10px; }
+  .sources > p { margin: -4px 0 10px; }
   .overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 30px; }
   .overview a { border-top: 1px solid var(--line); padding: 20px 0 24px; color: var(--text); text-decoration: none; }
   .overview h2 { margin: 12px 0 4px; }
@@ -254,7 +253,6 @@
   .rebuild h2:not(:first-child) { margin: 24px 0 4px; }
   .rebuild .small { margin-top: 6px; }
   .links { margin-top: 14px; flex-wrap: wrap; }
-  .rebuild .table { margin-top: 10px; }
   footer { margin-top: auto; border-top: 1px solid var(--line); padding: 16px 0 20px; display: flex; align-items: center; gap: 14px; }
   footer p { max-width: 70ch; margin-right: auto; }
   @media (max-width: 1100px) {
