@@ -145,7 +145,7 @@ class AppState {
     if (this.isCustom('l8')) q.set('large', this.weights.l8.map((w) => +(w * 100).toFixed(2)).join('-'));
     if (this.hexagon && this.panel === 'hexagon') q.set('hex', this.hexagon);
     if (this.range) q.set('range', this.range.join('_'));
-    if (this.panel === 'find') q.set('find', this.conditions.map((c) => `${c.id}.${c.atLeast ? 'min' : 'max'}.${c.value}`).join('_'));
+    if (this.panel === 'find') q.set('find', this.conditions.map((c) => `${c.id}.${c.atLeast ? 'min' : 'max'}.${c.value}`).join(','));
     const { lng, lat, zoom } = this.camera;
     q.set('at', `${lng.toFixed(4)},${lat.toFixed(4)},${zoom.toFixed(2)}`);
     return `#map?${q}`;
@@ -177,7 +177,7 @@ class AppState {
     this.range = range?.length === 2 && range.every(Number.isFinite) ? [range[0], range[1]] : null;
     const find = q.get('find');
     if (find !== null) {
-      this.conditions = find.split('_').flatMap((text) => {
+      this.conditions = find.split(',').flatMap((text) => {
         const [id, side, ...rest] = text.split('.');
         const value = Number(rest.join('.'));
         return variable(id).id === id && Number.isFinite(value) ? [{ id, atLeast: side !== 'max', value }] : [];

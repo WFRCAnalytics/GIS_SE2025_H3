@@ -38,12 +38,21 @@
   let lastTopic = app.topic;
   $effect(() => {
     const hash = app.toHash();
-    if (location.hash === hash) return;
     // Pages get their own step in the browser history; map moves do not
     const newPage = app.page !== lastPage || app.topic !== lastTopic;
     lastPage = app.page;
     lastTopic = app.topic;
+    if (location.hash === hash) return;
     history[newPage ? 'pushState' : 'replaceState'](null, '', hash);
+  });
+  // Some variables use another chart scale for the other hexagon size, where a
+  // range picked on the first one would mean something else
+  let charted = { id: '', top: 0 };
+  $effect(() => {
+    if (app.status !== 'ready') return;
+    const now = { id: app.variableId, top: app.scale.hi };
+    if (now.id === charted.id && now.top !== charted.top) app.range = null;
+    charted = now;
   });
   $effect(() => {
     document.documentElement.dataset.theme = app.dark ? 'dark' : 'light';

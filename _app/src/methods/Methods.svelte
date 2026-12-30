@@ -142,7 +142,7 @@
         <div class="columns">
           <section><h2>Most figures are modeled</h2><p>Homes and jobs are 2025 estimates from a regional model, not a count at each door. They are sound for comparing areas, and less so for a single block.</p></section>
           <section><h2>Census figures have margins of error</h2><p>Income and rent come from a survey over 2019 to 2023. The values here do not show their margins, which are wide in small places.</p></section>
-          <section><h2>Values run low at the edge</h2><p>Neighbors outside the map count as zero. The effect grows as you widen the reach, so read hexagons along the border and next to large empty areas with care.</p></section>
+          <section><h2>Some values run low at the edge</h2><p>For density, streets and destinations, neighbors outside the map count as zero, and more so as you widen the reach. Ratios such as mix and income mix use only the neighbors that exist.</p></section>
           <section><h2>Six counties use coarser data</h2><p>Cities and towns in Box Elder, Cache, Morgan, Summit, Tooele and Wasatch counties are filled in from travel model zones, which are spread evenly within each zone.</p></section>
           <section><h2>Some places have no value</h2><p>Gray hexagons have nothing to measure, such as income where nobody lives. The housing inventory does not cover Cache County, so rental attainability is blank there.</p></section>
           <section><h2>Distances are straight lines</h2><p>Freeways, rivers and rail lines can make the real trip much longer.</p></section>

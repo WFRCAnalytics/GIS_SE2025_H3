@@ -73,7 +73,7 @@ export function topics(b: Blender): Topic[] {
         { title: 'Blend in the neighbors', text: `Nearby hexagons count too, less with distance. The blend is ${n(near('residential_units'), 1)} homes and ${n(jobs, 1)} jobs.`, rings: [['residential_units', 'Homes'], ['total_jobs', 'Jobs']], r: 'L9_WEIGHTS <- c(center = 0.4, ring1 = 0.3,\n                ring2  = 0.2, ring3 = 0.1)\n\nres_s  <- smooth_by_neighbors(\n  hex_ids, se_hex$residential_units,\n  neighbor_index)\njobs_s <- smooth_by_neighbors(\n  hex_ids, se_hex$total_jobs,\n  neighbor_index)', sql: NEAR_SQL },
         { title: 'Put jobs on the same scale, then divide by area', text: 'The regional model has 1.8 jobs per household, so 1.8 jobs count as one home.', sum: [`(${n(near('residential_units'), 1)} + ${n(jobs, 1)} ÷ 1.8) ÷ ${HEX_AREA.l9}`, `${n(result('density'))} per square mile`], r: 'density <- (res_s + jobs_s / J2H) /\n  L9_HEX_AREA_SQMI', sql: measureSql('sum(weight * (residential_units\n    + total_jobs / 1.8)) / 0.0406\n    AS density') },
       ],
-      care: 'At the edge of the map, missing neighbors count as zero, so values there run low.',
+      care: 'At the edge of the map, missing neighbors count as zero, so density there runs low.',
     },
     {
       id: 'mix', menu: 'Mix of homes and jobs', variableId: 'mix', title: 'Are homes and jobs in balance?',
@@ -137,7 +137,7 @@ export function topics(b: Blender): Topic[] {
       id: 'rental', menu: 'Rental attainability', variableId: 'rental', title: 'Can renters find and afford a home here?',
       lead: 'This index averages two shares and runs from 0 to 100. Cascadia Partners developed the approach with WFRC and UTA.',
       steps: [
-        { title: 'Find the share of homes that are apartments', text: `From the WFRC Housing Unit Inventory. Multifamily homes are ${n(apartments * 100)}% of all homes around our hexagon.`, rings: [['mf_units', 'Apartments'], ['total_units', 'All homes']], r: 'attain_mf_share <-\n  mf_units_smoothed / total_units_smoothed' },
+        { title: 'Find the share of homes that are apartments', text: `Multifamily homes are ${n(apartments * 100)}% of all homes around our hexagon. This comes from the WFRC Housing Unit Inventory, a separate source from the model behind density, so the home counts differ.`, rings: [['mf_units', 'Apartments'], ['total_units', 'All homes']], r: 'attain_mf_share <-\n  mf_units_smoothed / total_units_smoothed' },
         { title: 'Find the share of renters who can afford their rent', text: `The Census asks what share of income goes to rent. Here ${n(renters * 100)}% of renters pay less than 30%.`, rings: [['renter_under30', 'Under 30%'], ['renter_total', 'All renters']], r: 'attain_renter_afford <-\n  renter_num_smoothed / renter_den_smoothed' },
         { title: 'Average the two', text: 'Each share counts equally.', sum: [`(${n(apartments * 100, 1)} + ${n(renters * 100, 1)}) ÷ 2`, `${n(result('rental'))} of 100`], r: 'attainability_index <-\n  (attain_mf_share + attain_renter_afford) /\n  2 * 100' },
       ],
