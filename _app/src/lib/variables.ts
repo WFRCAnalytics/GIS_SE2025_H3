@@ -224,6 +224,18 @@ export const MORE_GROUPS: { name: string; items: Variable[] }[] = [
   { name: 'Jobs by sector', items: VARIABLES.filter((v) => /^jobs_/.test(v.id)) },
 ];
 
+/** How far `value` is from `other`, as shown: the two rounded numbers always differ by this one. */
+export function difference(v: Variable, value: number, other: number): string {
+  const [a, b] = [v.format(value), v.format(other)];
+  if (a === b) return 'Same';
+  const number = (text: string) => Number(text.replace(/[$,%]/g, ''));
+  const places = Math.max(...[a, b].map((t) => t.split('.')[1]?.length ?? 0));
+  const gap = Math.abs(number(a) - number(b)).toLocaleString('en-US', { minimumFractionDigits: places, maximumFractionDigits: places });
+  const [more, less] = v.reversed ? ['farther', 'closer'] : ['higher', 'lower'];
+  // 60% to 90% is 30 points, not 30%
+  return `${a.startsWith('$') ? '$' : ''}${gap}${a.endsWith('%') ? ' points' : v.unit === 'miles' ? ' miles' : ''} ${value > other ? more : less}`;
+}
+
 /** Map colors from low to high. */
 export const RAMP = ['#f4f1cb', '#d8e3a0', '#a6d08c', '#67b586', '#2f9585', '#17707a', '#0f4a5c'];
 export const NO_DATA = '#d9dedd';

@@ -3,7 +3,7 @@
   import { parentOf, piecesOf } from '../lib/pieces';
   import { placeName, rankAmongHomes } from '../lib/ranking.svelte';
   import { app } from '../lib/state.svelte';
-  import { RAMP, classOf } from '../lib/variables';
+  import { RAMP, classOf, difference } from '../lib/variables';
   import { TILES } from './icons';
 
   let { index }: { index: number } = $props();
@@ -18,6 +18,10 @@
   const parent = $derived(parentOf(v));
   const whole = $derived(parent?.compute(app.blender, app.current));
   const Icon = $derived(TILES.find((t) => t.id === (parent ?? v).id)?.icon);
+  /** The hexagon in focus, when the pointer is on another one. The box then compares the two. */
+  const chosen = $derived(app.panel === 'hexagon' && app.hexagonIndex >= 0 && app.hexagonIndex !== index ? app.hexagonIndex : -1);
+  const theirs = $derived(chosen < 0 ? NaN : app.values[chosen]);
+  const there = $derived(Number.isNaN(theirs) ? -1 : classOf(theirs, app.scale.breaks));
   const change = $derived.by(() => {
     const [now, before] = [v.format(value), v.format(app.defaults[index])];
     if (now === before) return 'Same as with default weights';
@@ -42,15 +46,20 @@
     {#if app.panel === 'changed'}
       <p class="change">{change}</p>
     {:else}
-      <div class="scale" aria-hidden="true">{#each colors as c, k (c)}<span class={{ here: k === here }} style:background={c}></span>{/each}</div>
-      {#if rank !== null}<p>{v.better} {rank}% of hexagons with homes</p>{/if}
-      {#if parent && whole && !Number.isNaN(whole[index])}<p>Part of {parent.name}, which scores {parent.format(whole[index])} here</p>{/if}
+      <div class="scale" aria-hidden="true">{#each colors as c, k (c)}<span class={{ here: k === here }} style:background={c}>{#if k === there}<u></u>{/if}</span>{/each}</div>
+      {#if chosen >= 0}
+        <div class="versus">
+          <span><u></u>Chosen hexagon</span><strong>{there < 0 ? 'No data' : v.format(theirs)}</strong>
+          {#if there >= 0}<span>Difference</span><strong>{difference(v, value, theirs)}</strong>{/if}
+        </div>
+      {:else if rank !== null}<p>{v.better} {rank}% of hexagons with homes</p>{/if}
+      {#if chosen < 0 && parent && whole && !Number.isNaN(whole[index])}<p>Part of {parent.name}, which scores {parent.format(whole[index])} here</p>{/if}
       {#if pieces.length}
         <div class="pieces">
           {#each pieces as p (p.name)}
             <span>{p.name}</span>
             <strong class={{ wide: !p.at }}>{p.text(index)}</strong>
-            {#if p.at}<i>{#if !Number.isNaN(p.at(index))}<b style:left="{p.at(index) * 100}%"></b>{/if}</i>{/if}
+            {#if p.at}<i>{#if !Number.isNaN(p.at(index))}<b style:left="{p.at(index) * 100}%"></b>{/if}{#if chosen >= 0 && !Number.isNaN(p.at(chosen))}<u style:left="{p.at(chosen) * 100}%"></u>{/if}</i>{/if}
           {/each}
         </div>
       {/if}
@@ -79,6 +88,15 @@
   i { position: relative; height: 10px; margin: 0 5px; }
   i::before { content: ''; position: absolute; inset: 4px -5px; border-radius: 1px; background: var(--line-strong); }
   b { position: absolute; top: 0; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--teal); }
+  /* A hollow dot always stands for the chosen hexagon, in the blue of its outline on the map */
+  u { width: 10px; height: 10px; border: 2px solid var(--accent); border-radius: 50%; }
+  i u { position: absolute; top: 0; margin-left: -5px; }
+  .scale span { display: grid; place-items: center; }
+  .scale u { background: var(--sheet); }
+  .versus { display: grid; grid-template-columns: 1fr auto; gap: 3px 9px; margin-top: 9px; }
+  .versus span { display: flex; align-items: center; gap: 7px; }
+  .versus strong { text-align: right; }
+  .versus + .pieces { padding-top: 8px; border-top: 1px solid var(--line); }
   .change { margin-top: 5px; }
   .who { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 </style>
