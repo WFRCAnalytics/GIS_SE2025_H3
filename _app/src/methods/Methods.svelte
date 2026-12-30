@@ -171,7 +171,7 @@
           <section class="wide">
             <h2>Write your own link</h2>
             <p>Add any of these to the address, in any order. Leave out what you do not need.</p>
-            <CodeBlock code="{location.origin}{import.meta.env.BASE_URL}?place=provo&show=rental&size=small&opacity=60" language="bash" />
+            <CodeBlock code="{new URL(import.meta.env.BASE_URL, location.href.split('#')[0]).href}?place=provo&show=rental&size=small&opacity=60" language="bash" />
             <table class="table"><tbody>
               {#each linkParts as [name, meaning, example] (name)}<tr><th><code>{name}</code></th><td>{meaning}</td><td><code>{example}</code></td></tr>{/each}
             </tbody></table>
