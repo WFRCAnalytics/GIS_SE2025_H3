@@ -5,6 +5,8 @@
   import LanguageIcon from '../components/LanguageIcon.svelte';
   import Rings from '../components/Rings.svelte';
   import { DEFAULT_WEIGHTS, HEX_AREA, RING_MILES } from '../lib/blend';
+  import { TILES } from '../components/icons';
+  import { OVERLAYS } from '../lib/overlays';
   import { filePage, REPO } from '../lib/links';
   import { app } from '../lib/state.svelte';
   import { variable } from '../lib/variables';
@@ -53,6 +55,13 @@
     app.flyTo = { center: [-111.859, 40.7238], zoom: 12 };
   }
 
+  const linkParts = [
+    ['place', 'City or county to show. End counties with “county”.', 'provo, davis-county'],
+    ['show', 'Variable on the map', TILES.map((t) => t.id).join(', ')],
+    ['size', 'Hexagon size, or its H3 level', 'large, small, 8, 9'],
+    ['opacity', 'Hexagon opacity, from 0 to 100', '60'],
+    ['layers', 'Map layers to switch on', OVERLAYS.map((o) => o.id).join(', ')],
+  ];
   const sources = [
     ['Homes, households and jobs', 'WFRC land use model, 2025', 'Density, mix, income weights'],
     ['Zone totals outside the core area', 'Utah statewide travel model, 2025', 'Six added counties'],
@@ -162,6 +171,14 @@
           <section><h2>Add map layers</h2><p>The layers button on the map switches roads, county lines, city limits, and transit lines and stops. Point at a route or stop to see its riders. The slider there fades the hexagons to show the map beneath.</p></section>
           <section><h2>Share what you see</h2><p>The page address keeps your variable, weights, hexagon, layers and view. “Copy link” copies it.</p></section>
           <section><h2>Take the data with you</h2><p>The Download page has the full files, and can build one for a single city or county in six formats.</p></section>
+          <section class="wide">
+            <h2>Write your own link</h2>
+            <p>Add any of these to the address, in any order. Leave out what you do not need.</p>
+            <CodeBlock code="{location.origin}{import.meta.env.BASE_URL}?place=provo&show=rental&size=small&opacity=60" language="bash" />
+            <table class="table"><tbody>
+              {#each linkParts as [name, meaning, example] (name)}<tr><th><code>{name}</code></th><td>{meaning}</td><td><code>{example}</code></td></tr>{/each}
+            </tbody></table>
+          </section>
         </div>
       {:else}
         <div class="rebuild">
@@ -224,6 +241,9 @@
   .eight p { font-size: 14.5px; color: var(--text-2); }
   .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 44px; }
   .columns section { border-top: 1px solid var(--line); padding: 18px 0 24px; }
+  .columns .wide { grid-column: 1 / -1; }
+  .wide .table { margin-top: 12px; }
+  .wide p { margin-bottom: 10px; }
   .columns h2 { margin-bottom: 6px; }
   .columns p { max-width: 60ch; }
   .columns p + p, .columns table + p { margin-top: 10px; }

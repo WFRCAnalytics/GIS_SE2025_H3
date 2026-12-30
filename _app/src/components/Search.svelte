@@ -30,8 +30,8 @@
   function choose(r: Found) {
     close();
     app.page = 'map';
+    if (!r.open) return app.goToPlace(r.name);
     app.flyTo = { center: r.center, zoom: r.zoom };
-    if (!r.open) return;
     const [lng, lat] = r.center;
     const id = r.hexagon ?? latLngToCell(lat, lng, app.size === 'large' ? 8 : 9);
     if (app.levels.l9?.data.index.has(id) || app.levels.l8?.data.index.has(id)) app.openHexagon(id, r.hexagon ? null : r.name);

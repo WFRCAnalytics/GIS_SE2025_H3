@@ -35,6 +35,18 @@ GDAL is about 40 MB unpacked, so it loads only when someone builds one of those 
 
 The full files with the default weights are not built here. Those buttons link to `_output/` on GitHub.
 
+## Link to a view
+
+Add any of these to the address: `?place=davis-county&show=transit&size=large&opacity=60&layers=roads,lines`
+
+| Part | Values |
+|---|---|
+| `place` | A city (`provo`) or county (`davis-county`) |
+| `show` | A variable id from `src/lib/variables.ts` |
+| `size` | `large` or `small`, or the H3 level `8` or `9`. Left out, it follows the zoom |
+| `opacity` | 0 to 100 |
+| `layers` | Any of `roads,counties,cities,lines,stops` |
+
 ## Where things are
 
 | Path | What it holds |
@@ -42,6 +54,7 @@ The full files with the default weights are not built here. Those buttons link t
 | `src/lib/variables.ts` | Every variable: name, formula, unit, color classes |
 | `src/lib/blend.ts` | Neighbor blending, default weights, reach limits |
 | `src/lib/state.svelte.ts` | Shared state, and how it is stored in the page address |
+| `src/lib/area.ts` | City and county names used in links, and the area each covers |
 | `src/lib/hexLayer.ts` | The WebGL hexagon layer |
 | `src/lib/overlays.ts` | Roads, boundaries and transit layers, with their sources and styling |
 | `scripts/basemap.mjs` | Merges UGRC's styles into `public/basemap/`. Local streets go under the hexagons, main roads over them. Rerun it if highway shields go missing, because UGRC versions their address |

@@ -2,6 +2,7 @@
 // address, so any view can be bookmarked or sent to someone else.
 
 import { cellToCenterChild, cellToParent, getResolution, isValidCell } from 'h3-js';
+import { areaBounds, slug, type Bounds } from './area.ts';
 import { Blender, DEFAULT_WEIGHTS, MAX_RINGS, sameWeights } from './blend.ts';
 import { loadLevel, type LevelId } from './data.ts';
 import { DEFAULT_OVERLAYS, OVERLAYS, type OverlayId } from './overlays.ts';
@@ -62,7 +63,9 @@ class AppState {
   overlays = $state<Record<OverlayId, boolean>>({ ...DEFAULT_OVERLAYS });
   overlayStatus = $state<Partial<Record<OverlayId, 'loading' | 'failed'>>>({});
   /** Set to move the map. The map clears it. */
-  flyTo = $state.raw<{ center: [number, number]; zoom: number } | null>(null);
+  flyTo = $state.raw<{ center: [number, number]; zoom: number } | { bounds: Bounds; now?: boolean } | null>(null);
+  /** City or county the map was sent to, as named in links. Moving the map by hand clears it. */
+  place = $state<string | null>(null);
 
   variable = $derived<Variable>(variable(this.variableId));
 
@@ -120,11 +123,19 @@ class AppState {
       const [l8, l9] = await Promise.all([loadLevel('l8', base), loadLevel('l9', base)]);
       this.levels = { l8: new Blender(l8), l9: new Blender(l9) };
       if (this.picked && !l8.index.has(this.picked) && !l9.index.has(this.picked)) this.closeHexagon();
+      if (this.place) this.goToPlace(this.place, true);
       this.status = 'ready';
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
       this.status = 'error';
     }
+  }
+
+  /** Show a whole city or county. An unknown name leaves the map where it is. */
+  goToPlace(name: string, now = false) {
+    const bounds = this.levels.l9 && areaBounds(name, this.levels.l9.data);
+    this.place = bounds ? slug(name) : null;
+    if (bounds) this.flyTo = { bounds, now };
   }
 
   pick(id: string) {
@@ -168,8 +179,10 @@ class AppState {
     if (this.panel === 'find') q.set('find', this.conditions.map((c) => `${c.id}.${c.atLeast ? 'min' : 'max'}.${c.value}`).join(','));
     if (OVERLAYS.some((o) => this.overlays[o.id] !== DEFAULT_OVERLAYS[o.id])) q.set('layers', OVERLAYS.filter((o) => this.overlays[o.id]).map((o) => o.id).join(','));
     const { lng, lat, zoom } = this.camera;
-    q.set('at', `${lng.toFixed(4)},${lat.toFixed(4)},${zoom.toFixed(2)}`);
-    return `#map?${q}`;
+    if (this.place) q.set('place', this.place);
+    else q.set('at', `${lng.toFixed(4)},${lat.toFixed(4)},${zoom.toFixed(2)}`);
+    // Commas are safe in an address and easier to read
+    return `#map?${q.toString().replaceAll('%2C', ',')}`;
   }
 
   fromHash(hash: string) {
@@ -187,7 +200,8 @@ class AppState {
     const q = new URLSearchParams(query);
     this.variableId = variable(q.get('show') ?? '').id;
     const size = q.get('size');
-    this.size = size === 'large' || size === 'small' ? size : 'auto';
+    // H3 levels work too
+    this.size = size === 'large' || size === '8' ? 'large' : size === 'small' || size === '9' ? 'small' : 'auto';
     this.weights = { l9: readWeights(q.get('small'), 'l9'), l8: readWeights(q.get('large'), 'l8') };
     const hexagon = q.get('hex');
     this.picked = hexagon && isValidCell(hexagon) && [8, 9].includes(getResolution(hexagon)) ? hexagon : null;
@@ -208,6 +222,7 @@ class AppState {
     }
     const layers = q.get('layers')?.split(',');
     for (const o of OVERLAYS) this.overlays[o.id] = layers ? layers.includes(o.id) : DEFAULT_OVERLAYS[o.id];
+    this.place = q.get('place');
     const at = q.get('at')?.split(',').map(Number);
     if (at?.length === 3 && at.every(Number.isFinite)) {
       this.camera = { lng: at[0], lat: at[1], zoom: at[2] };

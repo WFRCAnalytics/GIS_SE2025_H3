@@ -17,7 +17,8 @@
   const Panel = $derived(panels[app.panel]);
   let side = $state<HTMLElement>();
 
-  app.fromHash(location.hash);
+  // Links can use ? as well as #. The address then settles on #.
+  app.fromHash(location.hash || (location.search && `#map${location.search}`));
   // Follow the device until someone picks a theme with the button
   const stored = localStorage.getItem('theme');
   app.dark = stored ? stored === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
@@ -28,7 +29,9 @@
       if (location.hash === app.toHash()) return;
       app.fromHash(location.hash);
       const { lng, lat, zoom } = app.camera;
-      if (app.page === 'map') app.flyTo = { center: [lng, lat], zoom };
+      if (app.page !== 'map') return;
+      if (app.place) app.goToPlace(app.place);
+      else app.flyTo = { center: [lng, lat], zoom };
     };
     addEventListener('hashchange', follow);
     return () => removeEventListener('hashchange', follow);
@@ -43,7 +46,7 @@
     lastPage = app.page;
     lastTopic = app.topic;
     if (location.hash === hash) return;
-    history[newPage ? 'pushState' : 'replaceState'](null, '', hash);
+    history[newPage ? 'pushState' : 'replaceState'](null, '', location.pathname + hash);
   });
   // Some variables use another chart scale for the other hexagon size, where a
   // range picked on the first one would mean something else

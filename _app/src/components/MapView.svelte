@@ -137,6 +137,11 @@
     m.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     m.on('style.load', () => dress(m));
     m.on('zoom', () => (app.close = m.getZoom() >= SMALL_FROM_ZOOM));
+    // A person's own move carries the event that caused it, except a scroll, which starts late
+    m.on('movestart', (e) => {
+      if ('originalEvent' in e && e.originalEvent) app.place = null;
+    });
+    m.on('wheel', () => (app.place = null));
     m.on('moveend', () => {
       const { lng, lat } = m.getCenter();
       app.camera = { lng, lat, zoom: m.getZoom() };
@@ -228,9 +233,14 @@
   }
   $effect(() => {
     if (!app.flyTo || !map) return;
-    const { center, zoom } = app.flyTo;
+    const to = app.flyTo;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    map.flyTo({ center, zoom, duration: still ? 0 : 1400 });
+    if ('bounds' in to) {
+      map.fitBounds(to.bounds, { padding: 36, maxZoom: 13.5, duration: still || to.now ? 0 : 1400 });
+    } else {
+      app.place = null;
+      map.flyTo({ ...to, duration: still ? 0 : 1400 });
+    }
     app.flyTo = null;
   });
 
