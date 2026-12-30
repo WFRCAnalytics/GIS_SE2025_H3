@@ -94,7 +94,7 @@ const part = (key: string, short: string, name: string, about: string): Variable
 export const VARIABLES: Variable[] = [
   {
     id: 'density', field: 'density_smoothed', short: 'density', name: 'Activity density',
-    about: 'Homes and jobs per square mile, with neighbors. 1.8 jobs count as one home.',
+    about: 'Homes and jobs per square mile. 1.8 jobs count as one home.',
     unit: 'per square mile', kind: 'measure', blended: true, better: 'Denser than',
     format: whole, scale: fixed(0, 15000, 15, [1000, 2000, 3000, 5000, 8000, 12000]),
     compute: (b, w) => {
@@ -124,7 +124,7 @@ export const VARIABLES: Variable[] = [
     unit: 'points', kind: 'measure', blended: true, better: 'Better connected than',
     format: (v) => v.toFixed(1),
     scale: (level) => {
-      const step = level === 'l9' ? 0.3 : 2;
+      const step = { l9: 0.3, l8: 2, l7: 12, l6: 60 }[level];
       return { lo: 0, hi: step * 15, bins: 15, breaks: [1, 2, 3, 5, 8, 12].map((s) => s * step) };
     },
     compute: (b, w) => b.blend('design_raw', w),
@@ -134,7 +134,13 @@ export const VARIABLES: Variable[] = [
     about: 'Regional centers, plus health care, high schools, groceries, city halls, parks and ambulance stations.',
     unit: 'of 1.00', kind: 'measure', blended: true, better: 'More nearby than',
     format: two,
-    scale: (level) => ({ lo: 0, hi: 0.3, bins: 15, breaks: level === 'l9' ? [0.02, 0.04, 0.06, 0.1, 0.16, 0.24] : [0.04, 0.06, 0.1, 0.14, 0.2, 0.28] }),
+    // A larger hexagon holds more kinds of places, so its scores start higher
+    scale: (level) => ({
+      l9: { lo: 0, hi: 0.3, bins: 15, breaks: [0.02, 0.04, 0.06, 0.1, 0.16, 0.24] },
+      l8: { lo: 0, hi: 0.3, bins: 15, breaks: [0.04, 0.06, 0.1, 0.14, 0.2, 0.28] },
+      l7: { lo: 0, hi: 0.75, bins: 15, breaks: [0.05, 0.1, 0.15, 0.25, 0.35, 0.5] },
+      l6: { lo: 0, hi: 0.6, bins: 12, breaks: [0.1, 0.2, 0.3, 0.4, 0.45, 0.5] },
+    })[level],
     compute: (b, w) => {
       const centers = b.blend('destinations_center_raw', w);
       const amenities = AMENITIES.map((a) => b.blend(`destinations_${a}_raw`, w));
@@ -143,7 +149,7 @@ export const VARIABLES: Variable[] = [
   },
   {
     id: 'transit', field: 'transit_dist_raw', short: 'transit_mi', name: 'Transit access',
-    about: 'Straight-line miles from the center of each hexagon to a stop served every 15 minutes or better, or to commuter rail.',
+    about: 'Straight-line miles to a stop served every 15 minutes or better, or to commuter rail.',
     unit: 'miles', kind: 'measure', blended: false, reversed: true, better: 'Closer than',
     format: (v) => (v < 10 ? v.toFixed(2) : v.toFixed(1)), scale: fixed(0, 7.5, 15, [0.5, 1, 1.5, 2.5, 4, 6]),
     compute: (b) => column(b, 'transit_dist_raw'),

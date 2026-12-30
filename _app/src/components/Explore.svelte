@@ -1,6 +1,7 @@
 <script lang="ts">
   import { LayoutGrid } from '@lucide/svelte';
-  import { RING_MILES } from '../lib/blend';
+  import { HEX_AREA, RING_MILES } from '../lib/blend';
+  import { LEVELS, RESOLUTION, SIZE_NAME } from '../lib/data';
   import { app, type Size } from '../lib/state.svelte';
   import { MORE_GROUPS, variable } from '../lib/variables';
   import Histogram from './Histogram.svelte';
@@ -13,7 +14,12 @@
   const v = $derived(app.variable);
   const isTile = $derived(TILES.some((t) => t.id === v.id));
   const reach = $derived((app.current.length - 1) * RING_MILES[app.level]);
-  const sizes: [Size, string][] = [['auto', 'Auto'], ['large', 'Large'], ['small', 'Small']];
+  const sizes: [Size, string][] = [['auto', 'Auto'], ...LEVELS.map((l): [Size, string] => [l, SIZE_NAME[l]])];
+  const sizeNote = $derived((id: Size) =>
+    id === 'auto'
+      ? `Changes as you zoom. Now ${SIZE_NAME[app.level].toLowerCase()}, H3 level ${RESOLUTION[app.level]}`
+      : `H3 level ${RESOLUTION[id]}, ${HEX_AREA[id].toFixed(2)} square miles each`,
+  );
   const heading = $derived(
     v.kind !== 'count' ? 'Where residents live' : v.unit === 'jobs' ? 'Where these jobs are' : `Where ${v.unit} are`,
   );
@@ -84,13 +90,13 @@
       {/if}
     </div>
     <div class="foot">
-      <div class="rule row size">
-        <h2 class="grow">Hexagon size</h2>
+      <div class="rule size">
+        <h2>Hexagon size</h2>
         <div class="seg" role="group" aria-label="Hexagon size">
-          {#each sizes as [id, name] (id)}<button aria-pressed={app.size === id} onclick={() => (app.size = id)}>{name}</button>{/each}
+          {#each sizes as [id, name] (id)}<button aria-pressed={app.size === id} title={sizeNote(id)} onclick={() => (app.size = id)}>{name}</button>{/each}
         </div>
       </div>
-      {#if app.held}<p class="small muted held">Auto stays on {app.hold === 'l9' ? 'small' : 'large'} while your own weights are in use.</p>{/if}
+      {#if app.held}<p class="small muted held">Auto stays on {SIZE_NAME[app.hold!].toLowerCase()} while your own weights are in use.</p>{/if}
       <div class="share"><ShareView primary /></div>
     </div>
   {/if}
@@ -114,6 +120,8 @@
   .head { margin-bottom: 10px; min-height: 27px; }
   .note { margin-top: 8px; }
   .weights { margin-bottom: 6px; line-height: 1.3; }
+  .size h2 { margin-bottom: 6px; }
+  .size button { padding: 0 4px; }
   .held { margin-top: -6px; }
   .btn2 { min-height: 38px; }
   @media (max-width: 760px) { .group button { min-height: 40px; } }
@@ -121,17 +129,19 @@
   .share > :global(.btn) { width: 100%; }
   /* The chart takes up the slack, so everything fits the window and nothing overlaps.
      --rest is the height of all else, header included. */
-  .panel { --rest: 816px; --chart: clamp(52px, 100dvh - var(--rest), 124px); }
+  .panel { --rest: 846px; --chart: clamp(52px, 100dvh - var(--rest), 124px); }
   .noted { --chart: clamp(52px, 100dvh - var(--rest) - 26px, 124px); }
-  @media (min-width: 761px) and (max-height: 869px) {
-    .panel { --rest: 745px; gap: 10px; padding-block: 14px; }
+  @media (min-width: 761px) and (max-height: 899px) {
+    .panel { --rest: 775px; gap: 10px; padding-block: 14px; }
     .tiles button { height: 62px; gap: 3px; }
     .hint { display: none; }
   }
-  @media (min-width: 761px) and (max-height: 797px) {
-    .panel { --rest: 680px; }
+  @media (min-width: 761px) and (max-height: 827px) {
+    .panel { --rest: 710px; }
     .intro p { display: none; }
+    .size h2 { margin-bottom: 1px; }
   }
+  @media (min-width: 761px) and (max-height: 739px) { .size h2 { display: none; } }
   /* A phone has room to pin only the button */
   @media (max-width: 760px) {
     .panel { --chart: 110px; }

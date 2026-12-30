@@ -7,13 +7,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { Blender, DEFAULT_WEIGHTS, MAX_RINGS, setWeight, taper } from '../src/lib/blend.ts';
-import { parseLevel, type LevelId } from '../src/lib/data.ts';
+import { LEVELS, parseLevel } from '../src/lib/data.ts';
 import { VARIABLES } from '../src/lib/variables.ts';
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const db = new DatabaseSync(at('../../_output/wfrc_se_2025_rtp23.gpkg'), { readOnly: true });
 
-for (const id of ['l9', 'l8'] as LevelId[]) {
+for (const id of LEVELS) {
   const file = readFileSync(at(`../public/data/${id}.bin`));
   const data = await parseLevel(id, file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
   const blender = new Blender(data);
@@ -46,6 +46,9 @@ for (const id of ['l9', 'l8'] as LevelId[]) {
     if (v.blended) compare(`${v.id}, hexagon only`, `${v.field.replace(/_smoothed$/, '')}_raw`, v.compute(blender, [1]));
   }
 
+  for (const c of ['income_low', 'income_mid', 'income_high', 'mf_units', 'total_units', 'renter_under30', 'renter_total'])
+    compare(c, c, data.columns.get(c)!);
+
   test(`${id} wider reach keeps the inner rings the same`, () => {
     const before = blender.blend('total_jobs', DEFAULT_WEIGHTS[id]);
     blender.blend('total_jobs', taper(MAX_RINGS[id]));
@@ -69,7 +72,7 @@ test('the data dictionary lists exactly the published columns', async () => {
   const { DICTIONARY } = await import('../src/methods/dictionary.ts');
   // The small layer keeps two leftovers from its source, noted on the page
   const skip = ['fid', 'geom', 'Shape_Length', 'Shape_Area'];
-  for (const level of ['l8', 'l9']) {
+  for (const level of LEVELS) {
     const columns = db.prepare(`PRAGMA table_info("wfrc_se_2025_rtp23_${level}")`).all().map((c) => c.name as string);
     assert.deepEqual(DICTIONARY.map((d) => d.field).sort(), columns.filter((c) => !skip.includes(c)).sort());
   }

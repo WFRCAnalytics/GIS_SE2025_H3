@@ -6,217 +6,137 @@ Documents the calculation methodology for all D variables produced by `index.R`.
 
 ## Script Structure
 
+`index.R` reads from top to bottom, with one step per aspect and no custom functions:
+
 ```
-1. Parameters
-2. Libraries
-3. Helper functions
-4. Remote data fetch & cache
-5. SE data import
-6. Neighbor index build
-7. D variable calculations (one section per variable)
-8. L9 output assembly
-9. L8 aggregation & calculations
-10. Web app data export
+Parameters
+1. Remote Data                    download each source once, then read it from the cache
+2. Build the L9 Hex Grid          WFRC's hexes, plus the added counties
+3. Measure the Inputs             one step per input, each starting at its source
+4. Aggregate to L8, L7 and L6     from the L9 hexes inside
+5. Blend with the Neighbors       all inputs at once
+6. Calculate the D Variables      one step per variable
+7. Look at the Results            totals, a histogram and a map
+8. Export: gdb and gpkg
+9. Export: Web App Data
 ```
 
-Section headers in the script use `# ── Section Name ──────────────────────────────────────` style comments.
+Two tables carry the work. `hexes` has one row per hexagon and gains the columns of one input at each step. `results` holds the published variables. To trace a number, find its formula in step 6 and then the step in section 3 that adds its input to `hexes`.
 
 ---
 
 ## Parameters
 
-```r
-GDB_NAME          <- "wfrc_se_2025_rtp23"
-J2H               <- 1.8      # Jobs-to-Household ratio for WFRC/MAG region
-L9_HEX_AREA_SQMI  <- 0.0406   # Fixed area of H3 level-9 hex in square miles
-L8_HEX_AREA_SQMI  <- 0.2847   # Fixed area of H3 level-8 hex in square miles
-
-# Neighbor-smoothing kernels are level-specific, not shared: L9 smooths out to
-# ring 3, while L8 only pulls in ring 1 (rings 2/3 weighted 0).
-L9_WEIGHTS <- c(center = 0.4, ring1 = 0.3, ring2 = 0.2, ring3 = 0.1)
-L8_WEIGHTS <- c(center = 0.5, ring1 = 0.5, ring2 = 0.0, ring3 = 0.0)
-
-stopifnot(isTRUE(all.equal(sum(L9_WEIGHTS), 1)))
-stopifnot(isTRUE(all.equal(sum(L8_WEIGHTS), 1)))
-
-# ACS B19001 income distribution bins (B19001_002 … B19001_017), all 16 brackets
-INCOME_BINS <- sprintf("B19001_%03d", 2:17)
-
-# Income Diversity tier mode — "regional_tertiles" derives Low/Mid/High
-# breakpoints from the data (33rd/67th percentile of regional households);
-# "ami_single"/"ami_county" use a fixed INCOME_TIER_BREAKS override instead.
-INCOME_TIER_MODE <- "regional_tertiles"
-```
-
----
-
-## Helper Functions
-
-### `fetch_or_cache(url, cache_path, layer = NULL, where = NULL)`
-
-Downloads a FeatureServer layer once and caches it as a full, unfiltered `.gpkg`. On subsequent runs, reads from cache. An optional `where` SQL clause is applied at read time via GDAL push-down — the cached file is never filtered, so the `where` argument can be changed without re-downloading.
+The settings at the top of the script. `sizes` has one row per hexagon size:
 
 ```r
-fetch_or_cache <- function(url, cache_path, layer = NULL, where = NULL) {
-  full_path <- file.path(root, cache_path)
-  if (!file.exists(full_path)) {
-    dir.create(dirname(full_path), recursive = TRUE, showWarnings = FALSE)
-    data <- tryCatch(
-      arcgislayers::arc_select(arcgislayers::arc_open(url)),
-      error = function(e) stop("Failed to fetch '", cache_path, "': ", conditionMessage(e))
-    )
-    if (is.na(sf::st_crs(data))) sf::st_crs(data) <- 4326L
-    sf::write_sf(data, full_path, driver = "GPKG")
-  }
-  if (is.null(where)) {
-    if (is.null(layer)) sf::read_sf(full_path) else sf::read_sf(full_path, layer = layer)
-  } else {
-    lyr <- if (is.null(layer)) sf::st_layers(full_path)$name[[1L]] else layer
-    sf::read_sf(full_path, query = sprintf('SELECT * FROM "%s" WHERE %s', lyr, where))
-  }
-}
+# One row per hexagon size. `ring0` is the hexagon itself, and each ring weight is
+# the share given to the whole ring. L7 and L6 hexes already span whole
+# neighborhoods, so neighbors do not count there by default.
+sizes <- tribble(
+  ~level, ~res, ~hex_area_sqmi, ~ring0, ~ring1, ~ring2, ~ring3,
+  "l9",     9L,         0.0406,    0.4,    0.3,    0.2,    0.1,
+  "l8",     8L,         0.2847,    0.5,    0.5,    0.0,    0.0,
+  "l7",     7L,         1.9928,    1.0,    0.0,    0.0,    0.0,
+  "l6",     6L,        13.9496,    1.0,    0.0,    0.0,    0.0
+)
+
+# A full ring k holds 6 x k hexes, and each gets an equal part of the ring's weight
+ring_weights <- sizes |>
+  pivot_longer(starts_with("ring"), names_to = "ring", names_prefix = "ring",
+               names_transform = as.integer, values_to = "ring_weight") |>
+  filter(ring_weight > 0) |>
+  mutate(weight = ring_weight / pmax(1L, 6L * ring)) |>
+  select(level, ring, ring_weight, weight)
 ```
 
-**Key design decisions:**
-- `url` is the bare FeatureServer layer URL — `arcgislayers` handles pagination automatically.
-- The cache always stores the complete dataset. Filters are pushed to the SQL query at read time, not baked into the cache, so they are cheap to change.
-- Passing `layer = NULL` explicitly would crash `sf::read_sf` (triggers `enc2utf8(layer)`) — always branch on `is.null(layer)`.
+- `ring0` is the hexagon itself. L9 reaches out to ring 3, L8 to ring 1, and L7 and L6 use no neighbors.
+- A full ring *k* always holds 6 x *k* hexagons, so each gets `ring_weight / (6 * ring)`. This does not depend on how many of them exist.
+- `income_group_floors_k` sets fixed income limits. `NULL` splits the region's households into thirds.
 
-### `build_neighbor_index(hex_ids, weights)`
+## Neighbor Blending
 
-Returns a data frame with columns `center_id`, `member_id`, `ring`, `weight` for the k-ring neighborhood of every hex in `hex_ids`. `weights` is `L9_WEIGHTS` or `L8_WEIGHTS` — a named vector `c(center, ring1, ring2, ring3)`.
-
-- `k` is derived automatically as the last ring with a non-zero weight (3 for `L9_WEIGHTS`, 1 for `L8_WEIGHTS`), via `h3o::grid_disk()` + `h3o::grid_distances()`
-- Weights: ring 0 → `weights["center"]`; ring *n* → `weights[paste0("ring", n)] / (6 × n)` — `6 × n` is the *theoretical* size of a full ring *n* (a fixed constant), not the number of that center's neighbors actually present
-- Members not present in `hex_ids` are dropped (study-area boundary) — since the per-neighbor weight is fixed rather than recomputed from the surviving count, edge cells receive less than the full ring weight instead of having it redistributed among fewer neighbors
-
-### `smooth_by_neighbors(hex_ids, values, neighbor_index)`
-
-Returns a numeric vector of smoothed values in the same order as `hex_ids`.
-
-Implementation: join `values` onto `neighbor_index` by `member_id`, multiply by `weight`, aggregate with `rowsum()` grouped by `center_id`, reorder to match `hex_ids`.
-
-### `flag_presence(hex_sf, features_sf)`
-
-Returns an integer vector (same length and order as `hex_sf`) where each element is 1 if any feature in `features_sf` intersects the hex, 0 otherwise.
-
-### `income_diversity_from_tiers(counts, tier_breaks)`
-
-Computes the **3-tier min/max diversity score** for an income distribution represented as household counts in the 16 ACS B19001 brackets, grouped into Low/Mid/High tiers at the bracket indices given by `tier_breaks`.
+Section 5 blends every input at every size in two steps:
 
 ```r
-income_diversity_from_tiers <- function(counts, tier_breaks) {
-  counts[is.na(counts) | counts < 0] <- 0
-  if (sum(counts) == 0) return(NA_real_)
-  low  <- sum(counts[seq_len(tier_breaks["low_max"])])
-  mid  <- sum(counts[seq(tier_breaks["low_max"] + 1L, tier_breaks["mid_max"])])
-  high <- sum(counts[seq(tier_breaks["mid_max"] + 1L, length(counts))])
-  min(low, mid, high) / max(low, mid, high)
-}
+## List every hex with its neighbors out to ring 3. Neighbors outside the study area
+## drop out and their weight is not passed on, so values run low at the edge rather
+## than leaning on the few neighbors that exist.
+neighbors <- hexes |>
+  st_drop_geometry() |>
+  select(level, hex_id) |>
+  mutate(
+    neighbor = h3_from_strings(hex_id) |> grid_disk(k = 3L) |> map(as.character),
+    ring     = h3_from_strings(hex_id) |> grid_distances(k = 3L)
+  ) |>
+  unnest(c(neighbor, ring)) |>
+  inner_join(ring_weights, join_by(level, ring)) |>
+  filter(neighbor %in% hexes$hex_id)
+
+## Add up each input over the neighbors, times their weight. Missing values count as
+## zero. Ratios are blended as counts and divided in step 6, so a hex with two homes
+## does not count as much as one with two hundred.
+blended_hexes <- neighbors |>
+  left_join(
+    hexes |>
+      st_drop_geometry() |>
+      mutate(has_income = if_else(is.na(demographics), 0, 1)) |>
+      select(neighbor = hex_id, all_of(se_counts), design, starts_with("destinations_"),
+             demographics, has_income, starts_with("income_"), mf_units, total_units,
+             renter_under30, renter_total, transit_dist),
+    join_by(neighbor)
+  ) |>
+  summarise(across(households:transit_dist, \(x) sum(x * weight, na.rm = TRUE)), .by = c(level, hex_id)) |>
+  # The blend averages only the hexes that have an income, which also fills gaps
+  mutate(demographics = na_if(demographics / has_income, NaN)) |>
+  left_join(select(st_drop_geometry(hexes), hex_id, no_se_data), join_by(hex_id))
 ```
 
-**Algorithm:** sums household counts into three tiers using `tier_breaks = c(low_max, mid_max)`, then scores `min(low, mid, high) / max(low, mid, high)`. Works directly on raw tier counts rather than shares — the shared `/total` divisor cancels out of a min/max ratio, so dividing into shares first would give an identical result.
-
-- **0** — at least one tier has zero households (that income group has no housing in this area)
-- **1** — all three tiers have equal household counts (a genuine cross-section of the region)
-- Returns `NA` when total households across all 16 brackets is 0 (no data, not "no diversity")
-
-This replaced an earlier Shannon-entropy-over-11-brackets formulation, which produced scores that clustered near the top and were hard to interpret. See [Income Diversity Index](#5b-income-diversity-index) for full methodology, including how `tier_breaks` is derived.
+- Neighbors outside the study area are dropped and their weight is not passed on, so hexagons at the edge get less than the full weight.
+- Missing values count as zero, except for income (see [Demographics](#5-demographics)).
+- Inputs are blended first and the formulas applied afterwards. Section 6 runs the same formulas on the plain inputs (`_raw`) and on the blended ones (`_smoothed`).
 
 ---
 
 ## Remote Data Fetch & Cache
 
-All source-level filters use SQL `WHERE` clauses in `fetch_or_cache(..., where = ...)`. The cached `.gpkg` files are always full and unfiltered.
+The ArcGIS layers are listed in the `remote_layers` table, with their address, cache file and filter. Each is downloaded whole, once. The `where` filter is applied when the file is read, so it can be changed without another download.
 
-### Design
-
-```r
-intersection_hex <- fetch_or_cache(
-  url        = "https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/Street_Intersection_Density_2025/FeatureServer/3",
-  cache_path = "_data/remote/design/intersection_hex.gpkg"
-)
-```
-
-### Destinations
+### ArcGIS Layers
 
 ```r
-center_boundaries <- fetch_or_cache(
-  url        = "https://services1.arcgis.com/taguadKoI1XFwivx/ArcGIS/rest/services/WCV_Centers_and_Regional_Land_Uses/FeatureServer/0",
-  cache_path = "_data/remote/destinations/center_boundaries.gpkg"
-)
-
-# Exclude residential/home-based care types not relevant to urban accessibility
-health_care <- fetch_or_cache(
-  url        = "https://services1.arcgis.com/99lidPhWCzftIe9K/ArcGIS/rest/services/LicensedHealthCareFacilities/FeatureServer/0",
-  cache_path = "_data/remote/destinations/health_care.gpkg",
-  where      = "LICENSE_TYPE NOT IN ('Assisted Living Facility - Type I', 'Assisted Living Facility - Type II',
-                 'Home Health Agency', 'Hospice', 'Birthing Center', 'Abortion Clinic')"
-)
-
-schools <- fetch_or_cache(
-  url        = "https://services1.arcgis.com/99lidPhWCzftIe9K/ArcGIS/rest/services/Schools_PreKto12/FeatureServer/0",
-  cache_path = "_data/remote/destinations/schools.gpkg",
-  where      = "SchoolLevel LIKE '%high%'"
-)
-
-grocery_stores <- fetch_or_cache(
-  url        = "https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/UtahGroceryAndFoodStores_DAF/FeatureServer/0",
-  cache_path = "_data/remote/destinations/grocery_stores.gpkg",
-  where      = "TYPE IN ('Grocery Store', 'Specialty Grocery', 'Supermarket')"
-)
-
-city_halls <- fetch_or_cache(
-  url        = "https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/CommunityServices_gdb/FeatureServer/0",
-  cache_path = "_data/remote/destinations/city_halls.gpkg",
-  where      = "Facility LIKE '%City Hall%' OR Facility LIKE '%County Office%'"
-)
-
-parks_local <- fetch_or_cache(
-  url        = "https://services1.arcgis.com/99lidPhWCzftIe9K/ArcGIS/rest/services/UtahParksLocal/FeatureServer/0",
-  cache_path = "_data/remote/destinations/parks_local.gpkg"
-)
-
-parks_wfrc <- fetch_or_cache(
-  url        = "https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/AccessToParks_082024_gdb/FeatureServer/2",
-  cache_path = "_data/remote/destinations/parks_wfrc.gpkg"
-)
-
-# Exclude prison and military-base stations (not civilian destinations)
-ems_stations <- fetch_or_cache(
-  url        = "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/EmergencyMedicalServices/FeatureServer/0",
-  cache_path = "_data/remote/destinations/ems_stations.gpkg",
-  where      = "NAME NOT LIKE '%PRISON%' AND NAME NOT LIKE '%-DOD'"
-)
+remote_layers <- tribble(
+  ~name, ~file, ~where, ~url,
+  "intersections", "design/intersection_hex.gpkg", NA,
+    "https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/Street_Intersection_Density_2025/FeatureServer/3",
+  "centers", "destinations/center_boundaries.gpkg", NA,
+    "https://services1.arcgis.com/taguadKoI1XFwivx/ArcGIS/rest/services/WCV_Centers_and_Regional_Land_Uses/FeatureServer/0",
+  "health", "destinations/health_care.gpkg",
+    "LICENSE_TYPE NOT IN ('Assisted Living Facility - Type I', 'Assisted Living Facility - Type II', 'Home Health Agency', 'Hospice', 'Birthing Center', 'Abortion Clinic')",
+    "https://services1.arcgis.com/99lidPhWCzftIe9K/ArcGIS/rest/services/LicensedHealthCareFacilities/FeatureServer/0",
+  "school", "destinations/schools.gpkg", "SchoolLevel LIKE '%high%'",
+    "https://services1.arcgis.com/99lidPhWCzftIe9K/ArcGIS/rest/services/Schools_PreKto12/FeatureServer/0",
+  "grocery", "destinations/grocery_stores.gpkg", "TYPE IN ('Grocery Store', 'Specialty Grocery', 'Supermarket')",
+    "https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/UtahGroceryAndFoodStores_DAF/FeatureServer/0",
+  "cityhall", "destinations/city_halls.gpkg", "Facility LIKE '%City Hall%' OR Facility LIKE '%County Office%'",
+    "https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/CommunityServices_gdb/FeatureServer/0",
+  "parks_local", "destinations/parks_local.gpkg", NA,
+    "https://services1.arcgis.com/99lidPhWCzftIe9K/ArcGIS/rest/services/UtahParksLocal/FeatureServer/0",
+  "parks_wfrc", "destinations/parks_wfrc.gpkg", NA,
+    "https://services1.arcgis.com/taguadKoI1XFwivx/arcgis/rest/services/AccessToParks_082024_gdb/FeatureServer/2",
+  "ems", "destinations/ems_stations.gpkg", "NAME NOT LIKE '%PRISON%' AND NAME NOT LIKE '%-DOD'",
+    "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/EmergencyMedicalServices/FeatureServer/0",
+  "census_places", "boundaries/census_places.gpkg", NA,
+    "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/CensusPlaces2020/FeatureServer/0"
+) |>
+  mutate(path = file.path(remote_dir, file))
 ```
 
 **Healthcare filter rationale:** An exclude-list is used instead of an allow-list because the source data contains many valid facility subtypes (e.g., "Mammography", "Personal Care Agency", specialty clinics) that are co-located with full-service medical facilities. Excluding only the clearly non-destination types (residential and home-based care) reduces false negatives from miscategorization in the source data. Included types: hospitals, urgent care, clinics, personal care agencies, specialty providers, mammography centers, and all other facility types not in the exclude list.
 
 ### Demographics
 
-```r
-# ACS 5-year median HH income at block group level — cached to bg_income.gpkg
-# 2020 Census block-level occupied housing units — cached to blocks_2020_hh.gpkg
-# Both fetched via tidycensus directly (not fetch_or_cache)
-
-# ACS 5-year income distribution (16 household count bins) — cached to bg_income_dist.gpkg
-bg_income_dist_path <- file.path(root, "_data/remote/demographics/bg_income_dist.gpkg")
-if (!file.exists(bg_income_dist_path)) {
-  bg_income_dist <- tidycensus::get_acs(
-    geography = "block group",
-    variables = c("B19001_001", INCOME_BINS),
-    state     = "UT",
-    county    = c("Box Elder", "Davis", "Weber", "Salt Lake", "Utah",
-                  "Tooele", "Morgan", "Summit", "Wasatch", "Cache"),
-    year = 2023, output = "wide", geometry = TRUE
-  ) |>
-    dplyr::select(GEOID, dplyr::ends_with("E"), geometry) |>
-    dplyr::rename_with(~ sub("E$", "", .x), dplyr::ends_with("E"))
-  sf::write_sf(bg_income_dist, bg_income_dist_path)
-} else {
-  bg_income_dist <- sf::read_sf(bg_income_dist_path)
-}
-```
+Three American Community Survey tables (2019 to 2023) come from `tidycensus::get_acs()`: median household income (`bg_income.gpkg`), households by income bracket (`bg_income_dist.gpkg`) and rent as a share of income (`tract_renter_burden.gpkg`). Occupied homes by 2020 Census block come from `tidycensus::get_decennial()` (`blocks_2020_hh.gpkg`).
 
 The B19001 ACS table provides household **counts** (not percentages or medians) for 16 income brackets. See [Income Diversity Index](#5b-income-diversity-index) for bracket definitions.
 
@@ -231,12 +151,7 @@ The B19001 ACS table provides household **counts** (not percentages or medians) 
 
 ### County Boundaries
 
-```r
-utah_counties <- fetch_or_cache(
-  url        = "https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/UtahCountyBoundaries/FeatureServer/0",
-  cache_path = "_data/remote/boundaries/utah_counties.gpkg"
-)
-```
+`tigris::counties()` for Utah, 2022, cached to `_data/remote/boundaries/utah_counties.gpkg`.
 
 ---
 
@@ -247,32 +162,30 @@ utah_counties <- fetch_or_cache(
 ### 1. Density
 
 ```
-density = (smoothed_residential_units + smoothed_total_jobs / J2H) / L9_HEX_AREA_SQMI   # L8 uses L8_HEX_AREA_SQMI
+density = (residential_units + total_jobs / 1.8) / hex_area_sqmi   # each size uses its own area
 ```
 
-Box Elder, Tooele, Morgan, Cache, Summit, and Wasatch counties are populated via the USTM TAZ expansion (see [Areas outside the WF Model region](README.md#areas-outside-the-wf-model-region)), not excluded. A hex is `NA` only if it ends up with genuinely no real SE data — tracked in `no_se_data_hex_ids` — which today means a hex added by that expansion that still has zero TAZ overlap (e.g. a sliver right at a boundary edge). An L8 hex is `NA` if any of its L9 children lack real SE data.
+Box Elder, Tooele, Morgan, Cache, Summit, and Wasatch counties are populated via the USTM TAZ expansion (see [Areas outside the WF Model region](README.md#areas-outside-the-wf-model-region)), not excluded. A hex is `NA` only if it ends up with genuinely no real SE data — tracked in the `no_se_data` column — which today means a hex added by that expansion that still has zero TAZ overlap (e.g. a sliver right at a boundary edge). An L8 hex is `NA` if any of its L9 children lack real SE data.
 
 ### 2. Diversity
 
 ```
-hh_s      = smooth_by_neighbors(households)
-emp_s     = smooth_by_neighbors(total_jobs)
-hw        = hh_s × J2H
-diversity = ifelse(hw == 0 | emp_s == 0, NA, pmin(hw, emp_s) / pmax(hw, emp_s))
+jobs_expected = households × 1.8
+diversity     = min(jobs_expected, total_jobs) / max(jobs_expected, total_jobs)
 ```
 
 Pure residential (emp = 0) → 0. Pure employment (hh = 0) → 0. Genuinely empty (both 0) → `NA`.
 
 ### 3. Design
 
-IntScore from the WFRC Street Intersection Density 2025 layer (FeatureServer/3, which already has hex-level aggregates) is joined to `se_hex` by `hex_id` and neighbor-smoothed. Hexes with no match → `NA`.
+IntScore from the WFRC Street Intersection Density 2025 layer (FeatureServer/3, which already has hex-level aggregates) is joined to `hexes` through the L8 hexagon around it, and each L9 hex gets a seventh of the score. Its `hex_id` is only a row number, so the real ID comes from the centroid. L8, L7 and L6 sum the source layer directly.
 
 ### 4. Destinations
 
-**Step 1 — WC Center score (wc_score):**
+**Step 1 — Center coverage (`destinations_center`):**
 
 ```
-wc_score = sum(intersection_area / hex_area × tier_weight) per hex, capped at 1.0
+destinations_center = sum(share of the hex covered × tier_weight), capped at 1.0
 ```
 
 | Center type | Weight |
@@ -289,37 +202,31 @@ wc_score = sum(intersection_area / hex_area × tier_weight) per hex, capped at 1
 
 **Step 2 — Amenity presence flags:**
 
-Each flag is 1 if ≥1 qualifying feature intersects the hex centroid or polygon, 0 otherwise.
+Each is 1 if at least one qualifying feature touches the hexagon, 0 otherwise.
 
 | Flag | Source | Filter applied at read |
 |---|---|---|
-| `healthcare_flag` | LicensedHealthCareFacilities | Exclude-list (6 types; see Remote Data Fetch) |
-| `highschool_flag` | Schools_PreKto12 | `SchoolLevel LIKE '%high%'` |
-| `grocery_flag` | UtahGroceryAndFoodStores_DAF | `TYPE IN (...)` |
-| `cityhall_flag` | CommunityServices_gdb | `Facility LIKE '%City Hall%' OR ...` |
-| `park_flag` | UtahParksLocal ∪ AccessToParks | none |
-| `ems_flag` | EmergencyMedicalServices | Exclude prison/DOD |
+| `destinations_health` | LicensedHealthCareFacilities | Exclude-list (6 types; see Remote Data Fetch) |
+| `destinations_school` | Schools_PreKto12 | `SchoolLevel LIKE '%high%'` |
+| `destinations_grocery` | UtahGroceryAndFoodStores_DAF | `TYPE IN (...)` |
+| `destinations_cityhall` | CommunityServices_gdb | `Facility LIKE '%City Hall%' OR ...` |
+| `destinations_park` | UtahParksLocal ∪ AccessToParks | none |
+| `destinations_ems` | EmergencyMedicalServices | Exclude prison/DOD |
 
 **Step 3 — Composite:**
 
 ```
-amenity_score    = (healthcare_flag + highschool_flag + grocery_flag +
-                    cityhall_flag + park_flag + ems_flag) / 6
-raw_destinations = 0.6 × wc_score + 0.4 × amenity_score
-destinations     = smooth_by_neighbors(raw_destinations)
+amenities    = (health + school + grocery + cityhall + park + ems) / 6
+destinations = 0.6 × destinations_center + 0.4 × amenities
 ```
 
-**Sub-components:** each flag/score is also smoothed independently and stored as its own column pair (`destinations_<type>_smoothed` / `_raw`) for per-amenity drill-down.
+**Sub-components:** each flag/score is also smoothed independently and stored as its own column pair (`destinations_<type>` is the smoothed value, `destinations_<type>_raw` the plain one) for per-amenity drill-down.
 
 ### 5. Demographics
 
 ACS 5-year median household income (B19013_001, 2023) interpolated from block-group polygons to H3 hexes via `tidycensus::interpolate_pw()` using SE 2025 household counts as areal weights. Only hexes with `households > 0` receive a raw value. Result is neighbor-smoothed. The blend averages only the hexes that have an income, so a hex without its own figure is filled from its neighbors, and it is blank only when none of them has one. Files generated before December 29, 2026 counted missing incomes as $0, so their smoothed values run low next to empty land.
 
-```r
-income_weight <- smooth_by_neighbors(hex_ids, as.numeric(!is.na(demographics_raw)), neighbor_index)
-demographics  <- dplyr::if_else(income_weight > 0,
-  smooth_by_neighbors(hex_ids, demographics_raw, neighbor_index) / income_weight, NA_real_)
-```
+In the script, `has_income` is 1 where a hexagon has an income and 0 where it does not. Both are blended, then divided: `demographics / has_income`.
 
 > Interpolating median incomes via weighted averaging is statistically imperfect (averaging medians). Flagged for future revision.
 
@@ -330,31 +237,28 @@ Measures whether households from lower-, middle-, and higher-income tiers all co
 > This replaced an earlier Shannon-entropy formulation over the raw 11-bracket distribution, which produced scores that clustered near the top of the range and were hard to interpret. Grouping into three tiers derived from the region's own income distribution gives a more legible score.
 
 ```
-low, mid, high    = household counts summed into three tiers (tier_breaks below)
-income_diversity  = min(low, mid, high) / max(low, mid, high)
+income_diversity = min(income_low, income_mid, income_high) / max(income_low, income_mid, income_high)
 ```
 
-**Higher is better** (score → 1 = all three tiers equally represented; score = 0 if any tier is empty). Hexes with no households → `NA`. See `income_diversity_from_tiers` in [Helper Functions](#helper-functions).
+**Higher is better** (score → 1 = all three tiers equally represented; score = 0 if any tier is empty). Hexes with no households → `NA`.
 
-**Tier breakpoints (`income_tier_breaks`):** controlled by `INCOME_TIER_MODE`.
-
-- **`"regional_tertiles"`** (default) — bracket indices where the *regional* cumulative household share (summed across all 16 brackets, region-wide) crosses 1/3 and 2/3. Each tier therefore represents roughly an equal share of regional households, and boundaries shift automatically if the ACS vintage changes.
-- **`"ami_single"` / `"ami_county"`** — use the fixed `INCOME_TIER_BREAKS <- c(low_max, mid_max)` override instead.
+**Income groups (`income_groups`):** by default the brackets are split where the region's running share of households passes one third and two thirds, so each group holds about a third of them and the limits move with new ACS data. To fix the limits, set `income_group_floors_k`, for example `c(60, 125)`.
 
 ```r
-income_tier_breaks <- if (INCOME_TIER_MODE == "regional_tertiles") {
-  regional_totals <- sf::st_drop_geometry(bg_income_dist) |>
-    dplyr::summarise(dplyr::across(dplyr::all_of(INCOME_BINS), \(x) sum(x, na.rm = TRUE))) |>
-    unlist()
-  cum_pct <- cumsum(regional_totals) / sum(regional_totals)
-  n       <- length(cum_pct)
-  c(
-    low_max = max(1L, min(findInterval(1/3, cum_pct), n - 2L)),
-    mid_max = max(2L, min(findInterval(2/3, cum_pct), n - 1L))
+income_groups <- bg_income_dist |>
+  st_drop_geometry() |>
+  pivot_longer(all_of(income_brackets$bracket), names_to = "bracket", values_to = "households") |>
+  summarise(households = sum(households, na.rm = TRUE), .by = bracket) |>
+  left_join(income_brackets, join_by(bracket)) |>
+  arrange(floor_k) |>
+  mutate(share_so_far = cumsum(households) / sum(households)) |>
+  mutate(
+    income_group = if (is.null(income_group_floors_k)) {
+      cut(share_so_far, c(0, 1 / 3, 2 / 3, 1), labels = c("income_low", "income_mid", "income_high"))
+    } else {
+      cut(floor_k, c(0, income_group_floors_k, Inf), labels = c("income_low", "income_mid", "income_high"), right = FALSE)
+    }
   )
-} else {
-  INCOME_TIER_BREAKS
-}
 ```
 
 **ACS data source:**
@@ -366,64 +270,7 @@ income_tier_breaks <- if (INCOME_TIER_MODE == "regional_tertiles") {
 
 The table provides household **counts** for all 16 income brackets (`B19001_002` through `B19001_017`).
 
-**Smoothing:** Following the project's principle of smoothing *inputs* before applying the formula:
-
-**L9 calculation:**
-
-```r
-# 1. Interpolate all 16 bin counts from block groups to H3 hexes
-bg_bins <- bg_income_dist |>
-  sf::st_transform(hex_crs) |>
-  dplyr::select(dplyr::all_of(INCOME_BINS))
-
-hex_income_dist <- tidycensus::interpolate_pw(
-  from = bg_bins, to = se_hex, to_id = "hex_id",
-  extensive = TRUE,
-  weights = se_hex[, c("hex_id", "hh_weight")],
-  weight_column = "hh_weight", weight_placement = "surface"
-)
-
-bin_matrix <- sf::st_drop_geometry(hex_income_dist) |>
-  dplyr::select(hex_id, dplyr::all_of(INCOME_BINS)) |>
-  dplyr::slice(match(hex_ids, hex_id)) |>    # explicit reindex to match hex_ids order
-  dplyr::select(dplyr::all_of(INCOME_BINS)) |>
-  as.matrix()
-
-# 2. Raw value: tier score from unsmoothed bin counts
-income_diversity_raw <- apply(bin_matrix, 1L, income_diversity_from_tiers, tier_breaks = income_tier_breaks)
-
-# 3. Smoothed value: smooth each bin independently, then compute the tier score
-bin_smoothed <- vapply(
-  seq_len(ncol(bin_matrix)),
-  function(i) smooth_by_neighbors(hex_ids, bin_matrix[, i], neighbor_index),
-  numeric(length(hex_ids))
-)
-income_diversity <- apply(bin_smoothed, 1L, income_diversity_from_tiers, tier_breaks = income_tier_breaks)
-```
-
-`vapply` returns an `n_hexes × 16` matrix (one column per bin); `apply(..., 1L, ...)` iterates row-wise.
-
-**L8 calculation:** Aggregate L9 bin counts to L8 by summing each bin within each L8 parent, then apply the same smooth → tier-score pattern. No second `interpolate_pw` call needed.
-
-```r
-bin_df_l8 <- as.data.frame(bin_matrix)
-bin_df_l8$h8_id <- h8_ids_vec
-
-bin_df_l8 <- bin_df_l8 |>
-  dplyr::group_by(h8_id) |>
-  dplyr::summarise(dplyr::across(dplyr::all_of(INCOME_BINS), sum), .groups = "drop")
-
-bin_matrix_l8 <- bin_df_l8[match(h8_ids, bin_df_l8$h8_id), INCOME_BINS] |> as.matrix()
-
-income_diversity_raw_l8 <- apply(bin_matrix_l8, 1L, income_diversity_from_tiers, tier_breaks = income_tier_breaks)
-
-bin_smoothed_l8 <- vapply(
-  seq_len(ncol(bin_matrix_l8)),
-  function(i) smooth_by_neighbors(h8_ids, bin_matrix_l8[, i], neighbor_index_l8),
-  numeric(length(h8_ids))
-)
-income_diversity_l8 <- apply(bin_smoothed_l8, 1L, income_diversity_from_tiers, tier_breaks = income_tier_breaks)
-```
+**Steps:** the brackets are added up into the three groups for each block group, the three counts are carried over to the L9 hexes with `interpolate_pw()` and household weights, and L8, L7 and L6 sum them. The counts are blended with the neighbors before the score is calculated.
 
 **App display:** `RdYlGn9` palette, `invert: false`. Green = high diversity score (all three tiers represented), red = low score (one or more tiers scarce/absent). Score range 0–1.
 
@@ -431,55 +278,55 @@ income_diversity_l8 <- apply(bin_smoothed_l8, 1L, income_diversity_from_tiers, t
 
 A supplementary variable, additive alongside Demographics/Income Diversity rather than replacing them. Developed by Cascadia Partners with WFRC and UTA (Sep 2026) to give jurisdictions a more direct, policy-actionable lens on transit-supportive housing than income diversity alone: areas with more multifamily supply and less renter cost burden score higher, pointing at concrete levers (zoning reform, deed-restricted subsidy) rather than household demographics.
 
-Two equal-weight (½ each) 0–1 components, averaged and scaled to 0–100. Both components follow the project's standard pattern: compute a hex-level **raw count** for each of the two components, **neighbor-smooth the counts** (`smooth_by_neighbors()`, same `L9_WEIGHTS`/`L8_WEIGHTS` ring weighting as every other D variable), *then* divide to get the ratio — same "smooth the inputs, then apply the formula" principle as [Income Diversity](#5b-income-diversity-index)'s bin smoothing, not a geometric buffer.
+Two equal-weight (½ each) 0–1 components, averaged and scaled to 0–100. Both components follow the project's standard pattern: compute a hex-level **raw count** for each of the two components, **neighbor-smooth the counts** (the same ring weights as every other D variable), *then* divide to get the ratio — same "smooth the inputs, then apply the formula" principle as [Income Diversity](#5b-income-diversity-index)'s bin smoothing, not a geometric buffer.
 
 > An earlier version of Component 1 used a ¼-mile (402m) geodesic buffer around each hex centroid, later replaced with the point-in-hex + ring-smoothing approach described below. The original commit message attributed the switch to a buffer-radius discrepancy against Cascadia's draft output (complexes allegedly reached at 450–600m despite a literal 402m cutoff, flipping some hexes from ~0% to ~99% MF share) — but `buffer-mf-share.R`, a standalone script added later to check this independently against Cascadia's own live numbers, found no such discrepancy: a correctly-computed (s2/geodesic) 402m buffer reproduces their published MF-share values almost exactly (r = 0.997, 95% of hexes within 5%). That original bug narrative should be treated as unconfirmed. The actual reason to prefer point-in-hex + ring smoothing here is architectural consistency — it reuses the project's already-established neighbor-smoothing mechanism (the same "smooth the inputs, then apply the formula" pattern as every other D variable) instead of introducing a second, differently-shaped geographic operator, not a demonstrated correctness fix.
 
 **Component 1 — Multifamily share:** WFRC Housing Unit Inventory (HUI), a parcel-level point dataset (`TYPE` = `multi_family` / `single_family`, `UNIT_COUNT`). Raw = HUI units whose point falls inside that hex's own polygon (point-in-polygon, no buffer).
 
 ```r
-hui_units_by_hex <- function(hex_sf, hui_sf) {
-  sf::st_join(hex_sf["hex_id"], sf::st_transform(hui_sf, sf::st_crs(hex_sf))) |>
-    sf::st_drop_geometry() |>
-    dplyr::group_by(hex_id) |>
-    dplyr::summarise(
-      mf_units_raw    = sum(UNIT_COUNT[is_mf],    na.rm = TRUE),
-      total_units_raw = sum(UNIT_COUNT, na.rm = TRUE),
-      .groups         = "drop"
-    )
-}
-
-# Raw ratio (0 units in the hex -> NA, not 0)
-attain_mf_share_raw <- dplyr::if_else(total_units_raw > 0, mf_units_raw / total_units_raw, NA_real_)
-
-# Smooth the counts, then divide
-mf_units_smoothed    <- smooth_by_neighbors(hex_ids, mf_units_raw,    neighbor_index)
-total_units_smoothed <- smooth_by_neighbors(hex_ids, total_units_raw, neighbor_index)
-attain_mf_share <- dplyr::if_else(total_units_smoothed > 0, mf_units_smoothed / total_units_smoothed, NA_real_)
+## Attainability: homes inside the hex, and the multifamily ones among them
+hexes <- hexes |>
+  left_join(
+    hui |>
+      st_transform(hex_crs) |>
+      st_join(hexes["hex_id"], left = FALSE) |>
+      st_drop_geometry() |>
+      summarise(
+        mf_units    = sum(UNIT_COUNT[TYPE == "multi_family"], na.rm = TRUE),
+        total_units = sum(UNIT_COUNT, na.rm = TRUE),
+        .by = hex_id
+      ),
+    join_by(hex_id)
+  ) |>
+  mutate(across(c(mf_units, total_units), \(x) coalesce(x, 0)))
 ```
 
 - **Source:** WFRC HUI FeatureServer (`hui_for_web2_gdb/FeatureServer/1`), fetched with `fields = c("TYPE", "UNIT_COUNT")` and pre-filtered by `COUNTY` to the region, since it's a ~645k-record statewide dataset
 - **Cache:** `_data/remote/demographics/hui.gpkg`
 - **Coverage note:** HUI has no records for Cache County — hexes there receive `NA` once smoothing has pulled in every neighbor and still found nothing, consistent with the project's "no data ≠ zero" convention
 
-**Component 2 — Renter affordability:** ACS `B25070` (gross rent as % of household income), tract level. `renter_under30_count` = sum of "<10%" through "25.0–29.9%" categories; `renter_denom_count` = total renter HH − "not computed". Both counts are interpolated from tract polygons to hexes (household-weighted areal interpolation, identical `interpolate_pw()` pattern to the Income Diversity bin interpolation) rather than a hard "hex inherits its containing tract's value" lookup — a hex fully inside one tract recovers that tract's exact ratio (re-verified directly against `_output/wfrc_se_2025_rtp23.gpkg`: max floating-point diff `2.220446e-16` across hexes fully contained in one tract; the hex count itself shifts run to run as the expansion counties grow, so treat any specific count here as a snapshot, not a fixed fact), while a hex straddling two tracts gets a genuine household-weighted blend instead of an arbitrary single-tract pick.
+**Component 2 — Renter affordability:** ACS `B25070` (gross rent as % of household income), tract level. `renter_under30` = sum of "<10%" through "25.0–29.9%" categories; `renter_total` = total renter HH − "not computed". Both counts are interpolated from tract polygons to hexes (household-weighted areal interpolation, identical `interpolate_pw()` pattern to the Income Diversity bin interpolation) rather than a hard "hex inherits its containing tract's value" lookup — a hex fully inside one tract recovers that tract's exact ratio (re-verified directly against `_output/wfrc_se_2025_rtp23.gpkg`: max floating-point diff `2.220446e-16` across hexes fully contained in one tract; the hex count itself shifts run to run as the expansion counties grow, so treat any specific count here as a snapshot, not a fixed fact), while a hex straddling two tracts gets a genuine household-weighted blend instead of an arbitrary single-tract pick.
 
 ```r
-renter_burden_counts_to_hex <- function(hex_sf, tract_sf) {
-  interp <- tidycensus::interpolate_pw(
-    from = sf::st_transform(tract_sf[, c("renter_under30_count", "renter_denom_count")], sf::st_crs(hex_sf)),
-    to = hex_sf, to_id = "hex_id", extensive = TRUE,
-    weights = hex_sf[, c("hex_id", "hh_weight")],
-    weight_column = "hh_weight", weight_placement = "surface"
+## Attainability: renters, and those who pay under 30% of their income on rent. The
+## total leaves out B25070_011 ("Not computed"), as the Census Bureau does.
+hexes <- hexes |>
+  left_join(
+    tract_rent |>
+      st_transform(hex_crs) |>
+      transmute(
+        renter_under30 = B25070_002 + B25070_003 + B25070_004 + B25070_005 + B25070_006,
+        renter_total   = B25070_001 - B25070_011
+      ) |>
+      interpolate_pw(
+        to = hexes, to_id = "hex_id", extensive = TRUE,
+        weights = hexes["hh_weight"], weight_column = "hh_weight", weight_placement = "surface"
+      ) |>
+      st_drop_geometry() |>
+      select(hex_id, renter_under30, renter_total),
+    join_by(hex_id)
   )
-  sf::st_drop_geometry(interp) |> dplyr::select(hex_id, renter_under30_count, renter_denom_count)
-}
-
-attain_renter_afford_raw <- dplyr::if_else(renter_denom_count > 0, renter_under30_count / renter_denom_count, NA_real_)
-
-renter_num_smoothed <- smooth_by_neighbors(hex_ids, renter_under30_count, neighbor_index)
-renter_den_smoothed <- smooth_by_neighbors(hex_ids, renter_denom_count,   neighbor_index)
-attain_renter_afford <- dplyr::if_else(renter_den_smoothed > 0, renter_num_smoothed / renter_den_smoothed, NA_real_)
 ```
 
 - **Table:** `B25070` — Gross Rent as a Percentage of Household Income in the Past 12 Months
@@ -490,11 +337,15 @@ attain_renter_afford <- dplyr::if_else(renter_den_smoothed > 0, renter_num_smoot
 **Index:**
 
 ```r
-attainability_index_raw <- (attain_mf_share_raw + attain_renter_afford_raw) / 2 * 100
-attainability_index     <- (attain_mf_share + attain_renter_afford) / 2 * 100
+  # Attainability: half multifamily share, half renters with affordable rent
+  mutate(
+    attain_mf_share      = na_if(mf_units / total_units, NaN),
+    attain_renter_afford = na_if(renter_under30 / renter_total, NaN),
+    attainability_index  = (attain_mf_share + attain_renter_afford) / 2 * 100
+  )
 ```
 
-`NA` in either component propagates to `NA` for the index — no partial-credit averaging. Computed independently at L8 (against L8 hex geometry, same pattern as Design/Destinations) and L9, not aggregated from L9 to L8.
+`NA` in either component propagates to `NA` for the index — no partial-credit averaging. Raw counts are computed on the hex geometry at L9, and L8, L7 and L6 sum them. The other inputs follow the same rule: at the coarser levels an amenity is present if any L9 hex inside has it, center coverage and transit distance are averages of the L9 hexes, and median income is their household-weighted average.
 
 ### 6. Distance to Transit
 
@@ -506,43 +357,46 @@ Distances are measured in UTM zone 12N (EPSG:26912), not in the hexagons' Web Me
 
 ## Classification Breaks
 
-Color classes for the web app are set per variable in `_app/src/lib/variables.ts`. They are fixed round numbers (for example 1,000 / 2,000 / 3,000 / 5,000 / 8,000 / 12,000 for density), so a color keeps its meaning when someone changes the neighbor weights. Plain counts, which differ in scale between the two hexagon sizes, get their own classes at each size.
+Color classes for the web app are set per variable in `_app/src/lib/variables.ts`. They are fixed round numbers (for example 1,000 / 2,000 / 3,000 / 5,000 / 8,000 / 12,000 for density), so a color keeps its meaning when someone changes the neighbor weights. Plain counts, street connectivity and destination choices differ in scale between hexagon sizes, so they get their own classes at each size.
 
 ---
 
 ## Output Assembly
 
-Two GDB layers are produced — `{GDB_NAME}_l9` (H3 level-9, ~33 k hexes) and `{GDB_NAME}_l8` (H3 level-8, ~5 k hexes).
+Four GDB layers are produced: `{gdb_name}_l9` (48,404 hexes), `_l8` (7,873), `_l7` (1,450) and `_l6` (323).
 
-**L8 aggregation rule:** raw SE counts (`households`, `hhpop`, `residential_units`, `total_jobs`, and every job sector) are aggregated to L8 as a **plain sum of each cell's L9 children** — no neighbor weighting — so regional totals match exactly at both resolutions (`se_count_cols` in `index.R`). The D variables, by contrast, are recomputed on the L8 grid with neighbor-weighted smoothing rather than summed from L9.
+**Aggregation rule for L8, L7 and L6:** raw SE counts (`households`, `hhpop`, `residential_units`, `total_jobs`, and every job sector) are aggregated as a **plain sum of each cell's L9 children** — no neighbor weighting — so regional totals match exactly at every level (`se_counts` in `index.R`). The D variables, by contrast, are recomputed on each level's own grid rather than summed from L9.
 
 Each layer contains all original SE columns (the raw counts above) plus:
 
 | Column pattern | Description |
 |---|---|
-| `density_smoothed` / `_raw` | Persons + jobs per sq mi |
+| `density_smoothed` / `_raw` | Homes + jobs / 1.8 per sq mi |
 | `diversity_smoothed` / `_raw` | HH–job balance ratio 0–1 |
 | `design_smoothed` / `_raw` | Street intersection score |
 | `destinations_smoothed` / `_raw` | Composite destination score 0–1 |
-| `destinations_center_smoothed` / `_raw` | WC center area-overlap score 0–1 |
-| `destinations_health_smoothed` / `_raw` | Healthcare flag (smoothed / raw) |
-| `destinations_school_smoothed` / `_raw` | High school flag |
-| `destinations_grocery_smoothed` / `_raw` | Grocery flag |
-| `destinations_cityhall_smoothed` / `_raw` | City hall / county office flag |
-| `destinations_park_smoothed` / `_raw` | Park flag |
-| `destinations_ems_smoothed` / `_raw` | EMS station flag |
+| `destinations_center` / `destinations_center_raw` | WC center area-overlap score 0–1 |
+| `destinations_health` / `destinations_health_raw` | Healthcare flag (smoothed / raw) |
+| `destinations_school` / `destinations_school_raw` | High school flag |
+| `destinations_grocery` / `destinations_grocery_raw` | Grocery flag |
+| `destinations_cityhall` / `destinations_cityhall_raw` | City hall / county office flag |
+| `destinations_park` / `destinations_park_raw` | Park flag |
+| `destinations_ems` / `destinations_ems_raw` | EMS station flag |
 | `demographics_smoothed` / `_raw` | Median HH income, $ |
 | `income_diversity_smoothed` / `_raw` | Income Diversity Index, 0–1 |
 | `transit_dist_smoothed` / `_raw` | Distance to frequent stop, miles |
 | `attain_mf_share_smoothed` / `_raw` | Multifamily share of HUI units in the hex, 0–1 |
 | `attain_renter_afford_smoothed` / `_raw` | Renter share paying <30% income on rent (B25070), 0–1 |
 | `attainability_index_smoothed` / `_raw` | Rental Housing Attainability Index, 0–100 |
+| `income_low`, `income_mid`, `income_high` | Households in each income group, not smoothed |
+| `mf_units`, `total_units` | Multifamily and all units in the Housing Unit Inventory, not smoothed |
+| `renter_under30`, `renter_total` | Renters paying under 30% of income, and all renters with a known share, not smoothed |
 
 ---
 
 ## Web App Data Export
 
-`export_app_data()` at the end of `index.R` writes `_app/public/data/l9.bin` and `l8.bin`. Each is a gzip file with a short JSON header, the hexagon IDs, a place and county for each hexagon, and one 32-bit float column per **unblended** input: SE counts, raw D values, three income group counts, multifamily and total units, and renter counts.
+Section 9 of `index.R` writes `_app/public/data/l9.bin`, `l8.bin`, `l7.bin` and `l6.bin`. Each is a gzip file with a short JSON header, the hexagon IDs, a place and county for each hexagon, and one 32-bit float column per **unblended** input: SE counts, raw D values, three income group counts, multifamily and total units, and renter counts.
 
 The app blends the neighbors in the browser with the formulas in this document. `npm test` in `_app/` compares its default results with the `_smoothed` and `_raw` columns in `_output/wfrc_se_2025_rtp23.gpkg`.
 
@@ -552,6 +406,6 @@ The app blends the neighbors in the browser with the formulas in this document. 
 
 - `sf::st_transform()` before every spatial operation
 - `names()` inspection before every join — never assume field names
-- All remote fetches wrapped in `tryCatch` with informative messages
-- No `library()` calls inside functions
+- One step per aspect, written as a pipe that starts at its source
+- No custom functions unless the same logic is needed in several places
 - Run `renv::snapshot()` after adding packages

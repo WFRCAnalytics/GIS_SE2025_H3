@@ -3,7 +3,12 @@
   import { cellToLatLng, latLngToCell } from 'h3-js';
   import { Hexagon, MapPin, Search, X } from '@lucide/svelte';
   import { areaNames, keyFor, locate, ready, searchExact, searchLocal, searchUtah, tellApart, type Found } from '../lib/search';
-  import { app } from '../lib/state.svelte';
+  import { RESOLUTION } from '../lib/data';
+  import { app, levelOf } from '../lib/state.svelte';
+
+  /** How close to go for a place, and for a hexagon found by its id, so that either fits on the map. */
+  const PLACE_ZOOM = { l9: 13, l8: 13, l7: 11.5, l6: 10 };
+  const HEXAGON_ZOOM = { l9: 13, l8: 10, l7: 8.8, l6: 7.7 };
 
   let text = $state('');
   let open = $state(false);
@@ -123,10 +128,14 @@
     }
     close();
     app.page = 'map';
-    app.flyTo = { center, zoom: r.kind === 'zip' ? 12 : 13 };
-    if (r.kind === 'zip') return;
-    const id = r.kind === 'hexagon' ? r.name : latLngToCell(center[1], center[0], app.size === 'large' || (app.size === 'auto' && app.hold === 'l8') ? 8 : 9);
-    if (app.levels.l9?.data.index.has(id) || app.levels.l8?.data.index.has(id)) app.openHexagon(id, r.kind === 'hexagon' ? null : r.name);
+    if (r.kind === 'zip') {
+      app.flyTo = { center, zoom: 12 };
+      return;
+    }
+    const level = r.kind === 'hexagon' ? levelOf(r.name) : app.size !== 'auto' ? app.size : (app.hold ?? 'l9');
+    app.flyTo = { center, zoom: (r.kind === 'hexagon' ? HEXAGON_ZOOM : PLACE_ZOOM)[level] };
+    const id = r.kind === 'hexagon' ? r.name : latLngToCell(center[1], center[0], RESOLUTION[level]);
+    if (app.has(id)) app.openHexagon(id, r.kind === 'hexagon' ? null : r.name);
   }
 
   function close() {

@@ -3,7 +3,7 @@
 
 import { cellToLatLng, cellsToMultiPolygon, gridDisk, gridDistance } from 'h3-js';
 import { Map as MapLibreMap, type FilterSpecification } from 'maplibre-gl';
-import { BEYOND, ringOpacity } from './blend';
+import { BEYOND, RING_MILES, ringOpacity } from './blend';
 import { HexLayer } from './hexLayer';
 import { addOverlays, OVERLAYS, showOverlay, showRoads } from './overlays';
 import { app, DEFAULT_OPACITY } from './state.svelte';
@@ -28,7 +28,7 @@ export async function drawMap(width = 720, height = 330, rings = app.level === '
     const [lat, lng] = cellToLatLng(center);
     // Rows of hexagons above and below the middle one that should fit
     const rows = Math.max(reach, rings) + 1.5;
-    const tall = rows * 2 * (app.level === 'l9' ? 350 : 925);
+    const tall = rows * 2 * (RING_MILES[app.level] * 1609);
     const zoom = Math.log2((height * 78271.5 * Math.cos((lat * Math.PI) / 180)) / tall);
     m = new MapLibreMap({
       container: box, style: `${import.meta.env.BASE_URL}basemap/light.json`, center: [lng, lat], zoom,

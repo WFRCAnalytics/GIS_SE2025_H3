@@ -1,8 +1,8 @@
 # SE 2025 Urban Form D Variables (H3)
 
-Calculates six **D variables** — a standard framework for measuring urban form and its relationship to travel behavior — for the WFRC/MAG region at H3 level-9 hexagon resolution using WFRC SE 2025 socioeconomic data. Each variable is available at two H3 resolutions (level 8 and level 9) and as both a smoothed and a raw value. The Destinations variable additionally exposes seven sub-component columns (one per amenity type). The Demographics dimension includes two measures: median household income and the Income Diversity Index. A supplementary **Rental Housing Attainability Index**, developed by Cascadia Partners with WFRC and UTA, is also included alongside the six core variables.
+Calculates six **D variables** — a standard framework for measuring urban form and its relationship to travel behavior — for the WFRC/MAG region using WFRC SE 2025 socioeconomic data. It is calculated at H3 level 9, then at levels 8, 7 and 6. Each variable is available at all four levels and as both a smoothed and a raw value. The Destinations variable additionally exposes seven sub-component columns (one per amenity type). The Demographics dimension includes two measures: median household income and the Income Diversity Index. A supplementary **Rental Housing Attainability Index**, developed by Cascadia Partners with WFRC and UTA, is also included alongside the six core variables.
 
-The raw SE inputs (population, households, residential units, total jobs, and the full job-sector breakdown) are also carried straight through to the output and are explorable in the app alongside the calculated D variables. These plain counts are *not* smoothed — at level 8 each is simply the sum of its seven level-9 children (see [Level 8 aggregation](#level-8-aggregation)).
+The raw SE inputs (population, households, residential units, total jobs, and the full job-sector breakdown) are also carried straight through to the output and are explorable in the app alongside the calculated D variables. These plain counts are *not* smoothed — at the coarser levels each is simply the sum of its level-9 children (see [Coarser levels](#coarser-levels)).
 
 ## Variables
 
@@ -18,6 +18,48 @@ The raw SE inputs (population, households, residential units, total jobs, and th
 | 5c | **Rental Housing Attainability Index** | Rental Housing Attainability | Supplementary index blending multifamily housing supply and renter cost-burden relief; 0 = least attainable, 100 = most attainable |
 
 The D-variable framework originates from Cervero & Kockelman (1997) and has been refined by Ewing & Cervero (2010). These six dimensions collectively describe the built environment features most strongly associated with mode choice and vehicle miles traveled.
+
+## How it works
+
+`index.R` measures everything once, on the smallest hexagons, and builds the rest from there.
+
+```mermaid
+flowchart TB
+    subgraph sources["1 · Sources"]
+        direction LR
+        se["<b>Homes and jobs</b><br/>WFRC land use model<br/>and Utah travel model"]
+        places["<b>Streets, centers,<br/>services and parks</b><br/>WFRC and UGRC"]
+        census["<b>Income and rent</b><br/>Census Bureau"]
+        hui["<b>Housing inventory</b><br/>WFRC"]
+        gtfs["<b>Transit schedule</b><br/>UTA"]
+    end
+
+    small["<b>2 · Measure</b><br/>each input once, on the<br/>48,404 Small hexagons"]
+    larger["<b>3 · Add up</b><br/>to Medium, Large<br/>and Super hexagons"]
+    blend["<b>4 · Blend</b><br/>each input with<br/>its neighbors"]
+    formulas["<b>5 · Calculate</b><br/>the six D variables<br/>at all four sizes"]
+
+    files[("<b>GeoPackage and<br/>geodatabase</b>")]
+    app(["<b>Urban Form Explorer</b><br/>blends in the browser, so<br/>anyone can set the weights"])
+
+    se & places & census & hui & gtfs --> small
+    small --> larger
+    larger -- plain inputs --> app
+    larger --> blend
+    larger -- raw --> formulas
+    blend -- smoothed --> formulas
+    formulas --> files
+
+    classDef source fill:#e3edf4,stroke:#1f5a8a,color:#10303e
+    classDef step fill:#1f5a8a,stroke:#10303e,color:#ffffff
+    classDef output fill:#17726f,stroke:#0c4a48,color:#ffffff
+    class se,places,census,hui,gtfs source
+    class small,larger,blend,formulas step
+    class files,app output
+    style sources fill:none,stroke:#7d98a8
+```
+
+Inputs are blended *before* the formulas run, so a hexagon with two homes never counts as much as one with two hundred.
 
 ## Methodology
 
@@ -42,7 +84,7 @@ The app's **Raw (Unsmoothed)** map panel shows each variable computed with no ne
 
 ### Areas outside the WF Model region
 
-The WFRC SE 2025 gdb (the primary input, referred to here as the WF Model region) only covers the core MPO/TAZ footprint. Its SE values come from WFRC's **Real Estate Market Model (REMM)**, a parcel-level land-use model. Box Elder, Tooele, Morgan, Cache, Summit, and Wasatch counties fall outside that footprint, so for these areas the H3 grid is expanded and populated from a second, independent source — real **USTM SE 2025 TAZ-level data** (`_data/ustm_20260805/`), the Utah Statewide Travel Demand Model's own socioeconomic forecast — rather than being left blank. Because USTM is TAZ-level, not parcel-level, its SE values are spatially interpolated onto hexes rather than read directly the way REMM values are for the WF Model region; everything downstream (D variable formulas, smoothing, L8 aggregation) is otherwise identical between the two sources.
+The WFRC SE 2025 gdb (the primary input, referred to here as the WF Model region) only covers the core MPO/TAZ footprint. Its SE values come from WFRC's **Real Estate Market Model (REMM)**, a parcel-level land-use model. Box Elder, Tooele, Morgan, Cache, Summit, and Wasatch counties fall outside that footprint, so for these areas the H3 grid is expanded and populated from a second, independent source — real **USTM SE 2025 TAZ-level data** (`_data/ustm_20260805/`), the Utah Statewide Travel Demand Model's own socioeconomic forecast — rather than being left blank. Because USTM is TAZ-level, not parcel-level, its SE values are spatially interpolated onto hexes rather than read directly the way REMM values are for the WF Model region; everything downstream (D variable formulas, smoothing, aggregation to coarser levels) is otherwise identical between the two sources.
 
 - New L9 hexes are created only within each county's **Census Designated Places** (cities, towns, and CDPs from the [CensusPlaces2020](https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services/CensusPlaces2020/FeatureServer/0) layer) — not the full county, since e.g. Tooele alone would add ~168k hexes of empty desert. Each place is assigned to whichever of the six counties its centroid falls within (matched by county FIPS), and only hexes inside that county's places are added.
 - Each new hex's raw SE columns (`households`, `hhpop`, `total_jobs`, the job-sector breakdown, `residential_units`) are filled by area-weighted apportionment: for every TAZ–hex overlap piece, `contribution = TAZ_value × (overlap_area / TAZ_area)`, summed per hex. This assumes SE is spread evenly within each TAZ.
@@ -50,21 +92,31 @@ The WFRC SE 2025 gdb (the primary input, referred to here as the WF Model region
 - Design, Destinations, and Demographics don't depend on the SE gdb, so they were already computed for these hexes; this expansion specifically unblocks **Density** and **Diversity**, which do.
 - A hex with zero TAZ overlap even after expansion (e.g. a sliver right at a boundary edge) falls back to 2020 Census block household counts as an income-interpolation weight, but its `households`/Density/Diversity values remain `NA`.
 
-### Level 8 aggregation
+### Coarser levels
 
-Two different aggregation rules apply when moving from level 9 to the coarser level 8:
+| H3 level | Name in the app | Each covers | Default weights |
+|---|---|---|---|
+| 9 | Small | 0.04 sq mi | 40 / 30 / 20 / 10 |
+| 8 | Medium | 0.28 sq mi | 50 / 50 |
+| 7 | Large | 2.0 sq mi | 100 (no neighbors) |
+| 6 | Super | 14 sq mi | 100 (no neighbors) |
 
-- **Raw SE counts** (population, households, residential units, jobs and every job sector) are aggregated as a **plain sum of each L8 cell's seven L9 children**. There is no neighbor weighting — L8 population is exactly the population of its children, so regional totals are identical at both resolutions.
-- **D variables and their intermediaries** are *not* summed. The L8 hexes are built first, then each D variable is recomputed on the L8 grid with the same neighbor-weighted smoothing used at L9 (using L8-scale ring weights and hex area). This keeps each score conceptually meaningful at its own resolution rather than averaging L9 scores.
+Two different aggregation rules apply when moving from level 9 to a coarser level:
+
+- **Raw SE counts** (population, households, residential units, jobs and every job sector) are aggregated as a **plain sum of each cell's L9 children**. There is no neighbor weighting — a cell's population is exactly the population of its children, so regional totals are identical at every level.
+- **D variables and their intermediaries** are *not* summed. The coarser hexes are built first, then each D variable is recomputed on that grid with the same formulas used at L9 (using that level's ring weights and hex area). This keeps each score conceptually meaningful at its own resolution rather than averaging L9 scores.
+- **Inputs for the coarser levels all come from the L9 hexagons inside them** (street scores from the L8 source layer). Counts and street scores are summed. An amenity is present if any L9 hex inside has it. Center coverage is averaged over the full area, transit distance is the plain average of the L9 hexes inside, and income is their average weighted by households. Scores such as Diversity are then calculated once from those totals.
+
+Density divides by the full hexagon area. Coarser hexagons at the edge reach past the data, so their density runs low. About half of residents live in a level 6 hexagon that is not fully covered, so treat level 6 as a regional overview.
 
 ---
 
 ### 1. Density — Population + Employment Density
 
-**What it captures:** The combined intensity of residential and employment activity. Higher density generally supports more frequent transit, walkable retail, and efficient land use. Jobs are converted to a household-equivalent (`J2H = 1.8`) so the two dimensions are commensurable.
+**What it captures:** The combined intensity of residential and employment activity. Higher density generally supports more frequent transit, walkable retail, and efficient land use. Jobs are converted to a household-equivalent (1.8 jobs per household) so the two dimensions are commensurable.
 
 ```
-density = (smoothed_residential_units + smoothed_total_jobs / J2H) / HEX_AREA_SQMI
+density = (smoothed_residential_units + smoothed_total_jobs / 1.8) / hex_area
 ```
 
 Box Elder, Tooele, Morgan, Cache, Summit, and Wasatch counties are covered via real USTM SE 2025 TAZ data, restricted to Census Designated Places — see [Areas outside the WF Model region](#areas-outside-the-wf-model-region).
@@ -76,7 +128,7 @@ Box Elder, Tooele, Morgan, Cache, Summit, and Wasatch counties are covered via r
 **What it captures:** Whether homes and jobs co-exist in the same area. A score of 1.0 means jobs and households are in perfect balance; scores near 0 indicate either a pure residential suburb or a pure employment district. Mixed land uses shorten trips, support midday walkability, and make transit more viable in both peak directions.
 
 ```
-hw        = smoothed_households × J2H
+hw        = smoothed_households × 1.8
 diversity = min(hw, smoothed_jobs) / max(hw, smoothed_jobs)
 ```
 
@@ -103,7 +155,7 @@ Scores are summed to the L8 hex, distributed equally among each hex's 7 L9 child
 
 **What it captures:** Whether an area is *near* places people need to reach. Proximity to activity centers and everyday amenities reduces trip distances, supports walking for errands, and makes transit more attractive. Combines two components:
 
-- **Wasatch Choice Center score (60%)** — area-weighted overlap with WC centers, weighted by center type (Metropolitan Center = 1.0 down to Special/Industrial = 0.0). Capped at 1.0. Center type weights are a named vector at the top of `index.R` and can be freely edited.
+- **Wasatch Choice Center score (60%)** — area-weighted overlap with WC centers, weighted by center type (Metropolitan Center = 1.0 down to Special/Industrial = 0.0). Capped at 1.0. Center type weights are a table at the top of `index.R` and can be freely edited.
   - [WC Centers and Regional Land Uses](https://services1.arcgis.com/taguadKoI1XFwivx/ArcGIS/rest/services/WCV_Centers_and_Regional_Land_Uses/FeatureServer/0) — WFRC ArcGIS REST
 
 - **Amenity presence score (40%)** — mean of six binary flags (1 if ≥1 qualifying feature intersects the hex, 0 otherwise):
@@ -116,13 +168,12 @@ Scores are summed to the L8 hex, distributed equally among each hex's 7 L9 child
 
 ```
 amenity_score    = (healthcare + highschool + grocery + cityhall + park + ems) / 6
-raw_destinations = 0.6 × wc_score + 0.4 × amenity_score
-destinations     = smooth_by_neighbors(raw_destinations)
+destinations     = 0.6 × center_coverage + 0.4 × amenity_score
 ```
 
 Each amenity component is also smoothed independently and stored as a separate column (see [Output columns](#output-columns)) to support per-amenity analysis.
 
-All source-level filters are applied as SQL `WHERE` clauses at read time via the `fetch_or_cache` helper — the cached `.gpkg` files always contain the full unfiltered dataset, so filters can be adjusted without re-downloading.
+All source-level filters are applied as SQL `WHERE` clauses at read time — the cached `.gpkg` files always contain the full unfiltered dataset, so filters can be adjusted without re-downloading.
 
 ---
 
@@ -189,19 +240,19 @@ The 16 ACS brackets are narrower at lower incomes (every $5,000) and wider at hi
 
 #### Changing the tier boundaries
 
-Tier boundaries are controlled by `INCOME_TIER_MODE` at the top of `index.R`:
+Tier boundaries are controlled by `income_group_floors_k` at the top of `index.R`:
 
-- **`"regional_tertiles"`** (default) — boundaries are derived automatically from the data as described above. They will update naturally if the ACS vintage changes.
-- **`"ami_single"` or `"ami_county"`** — set `INCOME_TIER_BREAKS <- c(low_max = X, mid_max = Y)` to fixed bracket indices to use a regional or county-level Area Median Income definition instead.
+- **`NULL`** (default) — boundaries are derived automatically from the data as described above. They will update naturally if the ACS vintage changes.
+- **`c(middle, higher)`** — where the Middle and Higher tiers start, in thousands of dollars, such as `c(60, 125)`. Use this for an Area Median Income definition.
 
 #### Smoothing approach
 
 Follows the project's standard principle of smoothing **inputs before applying the formula**:
 
-1. Interpolate all 16 B19001 bin counts from block-group polygons to H3 hexes via `tidycensus::interpolate_pw()` (`extensive = TRUE` — counts, not rates), using SE 2025 household counts as the population-weight surface.
-2. For the **smoothed** value: apply `smooth_by_neighbors` to each of the 16 bin counts independently, then compute the tier score from the smoothed distribution. This reflects the income mix of the surrounding neighborhood, not just an average of neighboring scores.
-3. For the **raw** value: compute the tier score directly from the interpolated (unsmoothed) bin counts for that hex alone.
-4. For **L8**: aggregate the L9 bin counts to L8 by summing each bin across all ~7 L9 children, then apply the same smooth→score pattern.
+1. Add up the 16 B19001 brackets into the three tiers for each block group, then carry the three counts over to the L9 hexes via `tidycensus::interpolate_pw()`, using SE 2025 household counts as the weights.
+2. For **L8, L7 and L6**: sum the three counts over the L9 hexes inside.
+3. For the **smoothed** value: blend each count with its neighbors, then calculate the score. This reflects the income mix of the surrounding neighborhood, not just an average of neighboring scores.
+4. For the **raw** value: calculate the score from the hexagon's own counts.
 
 Hexes with no households receive `NA`.
 
@@ -220,7 +271,7 @@ Two equal-weight components, averaged and scaled to 0–100:
 attainability_index = (attain_mf_share + attain_renter_afford) / 2 * 100
 ```
 
-Both components follow the project's standard smoothing principle: compute a hex-level raw count, neighbor-smooth the counts, *then* divide to get the ratio — the same approach used for Income Diversity's bin smoothing. `NA` in either component propagates to `NA` for the index. Computed independently at L8 and L9 (not aggregated from L9 to L8). See [D_VARIABLE_CALCULATIONS.md](D_VARIABLE_CALCULATIONS.md#5c-rental-housing-attainability-index) for the full formula, data sources, and the buffer-vs-point-in-hex methodology note.
+Both components follow the project's standard smoothing principle: compute a hex-level raw count, neighbor-smooth the counts, *then* divide to get the ratio — the same approach used for Income Diversity's bin smoothing. `NA` in either component propagates to `NA` for the index. L9 computes the raw counts; the coarser levels sum them. See [D_VARIABLE_CALCULATIONS.md](D_VARIABLE_CALCULATIONS.md#5c-rental-housing-attainability-index) for the full formula, data sources, and the buffer-vs-point-in-hex methodology note.
 
 ---
 
@@ -237,22 +288,24 @@ Nearest-neighbor distance (miles) from each hex centroid to a frequent UTA trans
 All tunable parameters are at the top of `index.R`:
 
 ```r
-J2H           <- 1.8      # Jobs-to-household ratio
-HEX_AREA_SQMI <- 0.0406   # Fixed H3 level-9 hex area (sq mi)
+jobs_per_household <- 1.8
 
-CENTER_WEIGHT <- 0.4      # Smoothing kernel weights (must sum to 1)
-RING1_WEIGHT  <- 0.3
-RING2_WEIGHT  <- 0.2
-RING3_WEIGHT  <- 0.1
+sizes <- tribble(         # Area and ring weights of each size (weights must sum to 1)
+  ~level, ~res, ~hex_area_sqmi, ~ring0, ~ring1, ~ring2, ~ring3,
+  "l9",     9L,         0.0406,    0.4,    0.3,    0.2,    0.1,
+  "l8",     8L,         0.2847,    0.5,    0.5,    0.0,    0.0,
+  "l7",     7L,         1.9928,    1.0,    0.0,    0.0,    0.0,
+  "l6",     6L,        13.9496,    1.0,    0.0,    0.0,    0.0
+)
 
-INCOME_BINS      <- sprintf("B19001_%03d", 2:17)  # B19001_002 … B19001_017 (all 16 brackets)
-INCOME_TIER_MODE <- "regional_tertiles"           # or "ami_single" / "ami_county"
-
-WC_CENTER_WEIGHTS <- c(   # Edit freely to add/remove/reclassify center types
-  "Metropolitan Center" = 1.0,
-  "Urban Center"        = 0.8,
+center_weights <- tribble( # Edit freely to add, remove or reclassify center types
+  ~CenterType,           ~tier_weight,
+  "Metropolitan Center",          1.0,
+  "Urban Center",                 0.8,
   ...
 )
+
+income_group_floors_k <- NULL   # or c(60, 125) for fixed income limits
 ```
 
 ## Data sources
@@ -278,7 +331,7 @@ WC_CENTER_WEIGHTS <- c(   # Edit freely to add/remove/reclassify center types
 | UTA GTFS | — | download.file | `_data/remote/transit/` |
 | Utah county boundaries | — | tigris | `_data/remote/boundaries/` |
 
-Remote data is fetched once and cached locally as `.gpkg` files (full, unfiltered). SQL `WHERE` filters are applied at read time on each run. To change a filter, edit the `where` argument in `fetch_or_cache(...)` and re-run `index.R` — no re-download required.
+Remote data is fetched once and cached locally as `.gpkg` files (full, unfiltered). SQL `WHERE` filters are applied at read time on each run. To change a filter, edit the `where` column of the `remote_layers` table and re-run `index.R` — no re-download required.
 
 ## Project structure
 
@@ -313,20 +366,20 @@ tidycensus::census_api_key("YOUR_KEY", install = TRUE)
 Open the project and source `index.R` (RStudio, Positron, or `Rscript index.R` from a terminal). The script will:
 
 1. Fetch and cache all remote data (first run only — subsequent runs load from cache)
-2. Calculate all six D variables, seven Destinations sub-components, Income Diversity Index, and the Rental Housing Attainability Index at both H3 level 8 and level 9
-3. Export `_output/wfrc_se_2025_rtp23.gdb.zip` with all original SE columns (summed to L8 from L9 children) plus D variable columns
-4. Export unblended values for the web app (`_app/public/data/l9.bin`, `_app/public/data/l8.bin`). The app blends the neighbors itself, so people can change the weights. See [`_app/README.md`](_app/README.md)
+2. Calculate all six D variables, seven Destinations sub-components, Income Diversity Index, and the Rental Housing Attainability Index at H3 levels 9, 8, 7 and 6
+3. Export `_output/wfrc_se_2025_rtp23.gdb.zip` with all original SE columns (summed from L9 children at the coarser levels) plus D variable columns
+4. Export unblended values for the web app (`_app/public/data/l9.bin`, `l8.bin`, `l7.bin`, `l6.bin`). The app blends the neighbors itself, so people can change the weights. See [`_app/README.md`](_app/README.md)
 
 ## Output columns
 
-The GDB contains two layers — `{GDB_NAME}_l9` (H3 level-9) and `{GDB_NAME}_l8` (H3 level-8) — each with all original SE columns (see [Raw SE columns](#raw-se-columns)) plus the D variable columns below. Smoothed and raw versions use symmetric suffixes so it is unambiguous which is which.
+The GDB contains four layers, one per H3 level — `{gdb_name}_l9`, `_l8`, `_l7` and `_l6` — each with all original SE columns (see [Raw SE columns](#raw-se-columns)) plus the D variable columns below. Smoothed and raw versions end in `_smoothed` and `_raw`. The exception is the seven destination parts, whose smoothed columns have no suffix.
 
 ### Core D variables
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `density_smoothed` | numeric | Persons + jobs equivalent per sq mi (neighbor-smoothed) |
-| `density_raw` | numeric | Persons + jobs equivalent per sq mi (hex only, no smoothing) |
+| `density_smoothed` | numeric | Homes + jobs / 1.8 per sq mi (neighbor-smoothed) |
+| `density_raw` | numeric | Homes + jobs / 1.8 per sq mi (hex only, no smoothing) |
 | `diversity_smoothed` | numeric | HH–job balance ratio 0–1 (smoothed) |
 | `diversity_raw` | numeric | HH–job balance ratio 0–1 (raw) |
 | `design_smoothed` | numeric | Intersection score — IntScore (smoothed) |
@@ -352,24 +405,36 @@ Each amenity is also stored as its own smoothed + raw column pair for per-amenit
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `destinations_center_smoothed` | numeric | WC center area-overlap score 0–1 (smoothed) |
+| `destinations_center` | numeric | WC center area-overlap score 0–1 (smoothed) |
 | `destinations_center_raw` | numeric | WC center area-overlap score 0–1 (raw) |
-| `destinations_health_smoothed` | numeric | Healthcare presence flag 0/1 (smoothed) |
+| `destinations_health` | numeric | Healthcare presence flag 0/1 (smoothed) |
 | `destinations_health_raw` | numeric | Healthcare presence flag 0/1 (raw) |
-| `destinations_school_smoothed` | numeric | High school presence flag 0/1 (smoothed) |
+| `destinations_school` | numeric | High school presence flag 0/1 (smoothed) |
 | `destinations_school_raw` | numeric | High school presence flag 0/1 (raw) |
-| `destinations_grocery_smoothed` | numeric | Grocery store presence flag 0/1 (smoothed) |
+| `destinations_grocery` | numeric | Grocery store presence flag 0/1 (smoothed) |
 | `destinations_grocery_raw` | numeric | Grocery store presence flag 0/1 (raw) |
-| `destinations_cityhall_smoothed` | numeric | City hall / county office presence flag 0/1 (smoothed) |
+| `destinations_cityhall` | numeric | City hall / county office presence flag 0/1 (smoothed) |
 | `destinations_cityhall_raw` | numeric | City hall / county office presence flag 0/1 (raw) |
-| `destinations_park_smoothed` | numeric | Park presence flag 0/1 (smoothed) |
+| `destinations_park` | numeric | Park presence flag 0/1 (smoothed) |
 | `destinations_park_raw` | numeric | Park presence flag 0/1 (raw) |
-| `destinations_ems_smoothed` | numeric | EMS station presence flag 0/1 (smoothed) |
+| `destinations_ems` | numeric | EMS station presence flag 0/1 (smoothed) |
 | `destinations_ems_raw` | numeric | EMS station presence flag 0/1 (raw) |
+
+### Counts behind the shares
+
+The Income Diversity Index and the Attainability Index are ratios of these counts. They are plain values for each hexagon, not smoothed, so both measures can be recalculated with other neighbor weights: blend the counts first, then divide.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `income_low` / `income_mid` / `income_high` | numeric | Households in the lower, middle and higher income tier |
+| `mf_units` | numeric | Multifamily units in the Housing Unit Inventory |
+| `total_units` | numeric | All units in the Housing Unit Inventory (a separate source from `residential_units`) |
+| `renter_under30` | numeric | Renter households paying under 30% of income on rent |
+| `renter_total` | numeric | Renter households whose rent share is known |
 
 ### Raw SE columns
 
-The original SE inputs are passed through unchanged at L9 and summed from the L9 children at L8 (see [Level 8 aggregation](#level-8-aggregation)). They are single counts — there is no smoothed/raw distinction — and are explorable in the app under the **Socioeconomic**, **Jobs (Summary)**, and **Jobs by Sector** groups.
+The original SE inputs are passed through unchanged at L9 and summed from the L9 children at coarser levels (see [Coarser levels](#coarser-levels)). They are single counts — there is no smoothed/raw distinction — and are explorable in the app under the **Socioeconomic**, **Jobs (Summary)**, and **Jobs by Sector** groups.
 
 | Column | Type | Description |
 |--------|------|-------------|

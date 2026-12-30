@@ -13,10 +13,9 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="layers" bind:this={box} onkeydown={(e) => { if (e.key === 'Escape') open = false; }}>
-  <button class="open" aria-expanded={open} aria-label="Map layers" title="Layers" onclick={() => (open = !open)}><Layers size={20} /></button>
+  <button class="open" aria-expanded={open} onclick={() => (open = !open)}><Layers size={19} />Layers</button>
   {#if open}
-    <div class="menu">
-      <h2>Layers</h2>
+    <div class="menu" role="group" aria-label="Map layers">
       <div class="opacity">
         <div class="row"><label class="grow" for="opacity">Hexagon opacity</label><output for="opacity">{percent}%</output></div>
         <input id="opacity" type="range" min="0" max="100" step="5" value={percent} aria-valuetext="{percent}%" style:--fill="{percent}%" oninput={(e) => (app.opacity = +e.currentTarget.value / 100)} />
@@ -38,13 +37,12 @@
 </div>
 
 <style>
-  .layers { position: absolute; z-index: 6; top: 148px; right: 10px; }
-  .open { display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 12px; background: var(--sheet); color: var(--text); box-shadow: var(--shadow); }
+  .layers { position: absolute; z-index: 6; top: 10px; left: 10px; }
+  .open { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 15px 0 12px; font-weight: 600; border: 0; border-radius: 12px; background: var(--sheet); color: var(--text); box-shadow: var(--shadow); }
   .open:hover, .open[aria-expanded='true'] { background: var(--accent-soft); }
-  .menu { position: absolute; top: 0; right: 52px; width: 250px; max-height: calc(100dvh - 242px); overflow-y: auto; background: var(--sheet); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 16px; }
-  h2 { font-size: 16px; margin-bottom: 4px; }
+  .menu { position: absolute; top: 50px; left: 0; width: 250px; max-height: calc(100dvh - 144px); overflow-y: auto; background: var(--sheet); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 16px; }
   label:not([for]) { display: flex; align-items: center; gap: 11px; min-height: 38px; cursor: pointer; }
-  .opacity { border-bottom: 1px solid var(--line); margin-bottom: 6px; padding: 4px 0 8px; }
+  .opacity { border-bottom: 1px solid var(--line); margin-bottom: 6px; padding: 0 0 8px; }
   .opacity .row { min-height: 30px; }
   output { font-variant-numeric: tabular-nums; color: var(--muted); }
   [role='switch'] { appearance: none; flex: none; width: 34px; height: 20px; margin: 0; border-radius: 10px; background: var(--line-strong); position: relative; cursor: pointer; }
@@ -55,5 +53,5 @@
   li { display: flex; align-items: center; gap: 9px; }
   .line { width: 22px; border-radius: 4px; }
   .source { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
-  @media (max-width: 760px) { .menu { top: -130px; max-height: 300px; } label:not([for]) { min-height: 40px; } }
+  @media (max-width: 760px) { .menu { max-height: calc(44dvh - 122px); } label:not([for]) { min-height: 40px; } }
 </style>

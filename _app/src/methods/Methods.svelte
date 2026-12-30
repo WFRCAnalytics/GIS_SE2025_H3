@@ -11,8 +11,11 @@
   import { app } from '../lib/state.svelte';
   import { variable } from '../lib/variables';
   import { EXAMPLE, topics, type Topic } from './content';
+  import { DUCKDB } from './duckdb';
   import { PYTHON } from './python';
   import Picture from './Picture.svelte';
+  import Sources from './Sources.svelte';
+  import { BOUNDARIES, MAP_LAYERS, MEASURES } from './sources';
 
   type Language = 'off' | 'r' | 'python' | 'sql';
   let language = $state<Language>('off');
@@ -22,8 +25,6 @@
   const topic = $derived<Topic | undefined>(list.find((t) => t.id === app.topic) ?? list[0]);
   const next = $derived(topic && list[list.indexOf(topic) + 1]);
   const measures = $derived(list.filter((t) => t.variableId && variable(t.variableId).kind === 'measure'));
-  const hasSql = $derived(!!topic?.steps?.some((s) => s.sql));
-  const shown = $derived<Language>(language === 'sql' && !hasSql ? 'r' : language);
   const fades = [0.95, 0.79, 0.64, 0.48];
   const ringNames = ['This hexagon', '6 next door', '12 beyond', '18 at the edge'];
 
@@ -60,22 +61,11 @@
   const linkParts = [
     ['place', 'City or county to show. End counties with “county”.', 'provo, davis-county'],
     ['show', 'Variable on the map', TILES.map((t) => t.id).join(', ')],
-    ['size', 'Hexagon size, or its H3 level', 'large, small, 8, 9'],
+    ['size', 'Hexagon size, or its H3 level from 9 to 6', 'small, medium, large, super'],
     ['opacity', 'Hexagon opacity, from 0 to 100', '60'],
     ['layers', 'Map layers to switch on', OVERLAYS.map((o) => o.id).join(', ')],
   ];
-  const sources = [
-    ['Homes, households and jobs', 'WFRC land use model, 2025', 'Density, land use diversity, income weights'],
-    ['Zone totals outside the core area', 'Utah statewide travel model, 2025', 'Six added counties'],
-    ['Street intersections', 'WFRC, 2025', 'Street connectivity'],
-    ['Centers', 'Wasatch Choice Vision', 'Destination choices'],
-    ['Schools, parks, health care, groceries, civic buildings', 'WFRC and the State of Utah', 'Destination choices'],
-    ['Transit schedules', 'UTA GTFS feed', 'Transit access'],
-    ['Transit lines, stops and riders', 'UTA, listed by UGRC', 'Map layers only'],
-    ['Basemap, county and city boundaries', 'UGRC', 'Map layers only'],
-    ['Income and rent burden', 'Census ACS, 2019 to 2023', 'Income, income diversity, housing attainability'],
-    ['Housing inventory', 'WFRC Housing Unit Inventory', 'Housing attainability'],
-  ];
+  const menu = $derived(Object.fromEntries(list.map((t) => [t.id, t.menu])));
 </script>
 
 <div class="page">
@@ -99,10 +89,10 @@
         {#if topic.steps}
           <div class="row show"><strong class="small">Show code</strong>
             <div class="seg" role="group" aria-label="Show code">
-              <button aria-pressed={shown === 'off'} onclick={() => (language = 'off')}>Off</button>
-              <button aria-pressed={shown === 'r'} aria-label="R" title="R" onclick={() => (language = 'r')}><LanguageIcon id="r" /></button>
-              <button aria-pressed={shown === 'python'} aria-label="Python" title="Python" onclick={() => (language = 'python')}><LanguageIcon id="python" /></button>
-              {#if hasSql}<button aria-pressed={shown === 'sql'} aria-label="DuckDB" title="DuckDB" onclick={() => (language = 'sql')}><LanguageIcon id="sql" /></button>{/if}
+              <button aria-pressed={language === 'off'} onclick={() => (language = 'off')}>Off</button>
+              <button aria-pressed={language === 'r'} aria-label="R" title="R" onclick={() => (language = 'r')}><LanguageIcon id="r" /></button>
+              <button aria-pressed={language === 'python'} aria-label="Python" title="Python" onclick={() => (language = 'python')}><LanguageIcon id="python" /></button>
+              <button aria-pressed={language === 'sql'} aria-label="DuckDB" title="DuckDB" onclick={() => (language = 'sql')}><LanguageIcon id="sql" /></button>
             </div>
           </div>
         {:else if topic.id === 'start'}
@@ -113,8 +103,8 @@
       {#if topic.steps}
         <ol class="steps">
           {#each topic.steps as s, k (s.title)}
-            {const code = $derived(shown === 'r' ? s.r : shown === 'sql' ? s.sql : shown === 'python' ? PYTHON[topic!.id]?.[k] : undefined)}
-            <li class={{ coded: shown !== 'off' }}>
+            {const code = $derived(language === 'r' ? s.r : language === 'sql' ? DUCKDB[topic!.id]?.[k] : language === 'python' ? PYTHON[topic!.id]?.[k] : undefined)}
+            <li class={{ coded: language !== 'off' }}>
               <span class="number">{k + 1}</span>
               <div>
                 <h2>{s.title}</h2>
@@ -131,10 +121,11 @@
                 {/if}
                 {#if s.sum}<p class="sum">{s.sum[0]} = <strong>{s.sum[1]}</strong></p>{/if}
               </div>
-              {#if code && shown !== 'off'}<CodeBlock {code} language={shown} />{/if}
+              {#if typeof code === 'string' && language !== 'off'}<CodeBlock {code} {language} />{:else if code}<p class="small muted no-code">{(code as { note: string }).note}</p>{/if}
             </li>
           {/each}
         </ol>
+        <section class="sources"><h2>Data sources</h2><Sources sources={MEASURES.filter((s) => s.topics?.includes(topic.id))} /></section>
       {:else if topic.id === 'start'}
         <div class="overview">
           {#each measures as t (t.id)}
@@ -144,13 +135,13 @@
         </div>
       {:else if topic.id === 'hexagons'}
         <div class="columns">
-          <section><h2>One grid, two sizes</h2><p>We use H3, a public hexagon grid that covers the whole planet. Small hexagons cover about {HEX_AREA.l9.toFixed(2)} square mile, a few city blocks. Large ones cover {HEX_AREA.l8.toFixed(2)}, and hold about seven small ones.</p><p>The map uses large hexagons when you are zoomed out and small ones when you zoom in. You can also fix the size.</p></section>
+          <section><h2>One grid, four sizes</h2><p>We use H3, a public hexagon grid that covers the whole planet. Small hexagons cover about {HEX_AREA.l9.toFixed(2)} square mile, a few city blocks. Medium ones cover {HEX_AREA.l8.toFixed(2)}, large ones {HEX_AREA.l7.toFixed(0)} and super ones {HEX_AREA.l6.toFixed(0)}. Each holds about seven of the next size down.</p><p>The map moves through the sizes as you zoom. You can also fix the size. Every larger size is built from the small hexagons inside it. Large and super hexagons suit regional patterns, not single neighborhoods.</p></section>
           <section><h2>Why count the neighbors</h2><p>A home on the edge of one hexagon is steps from the next. Counting only what is inside would make neighbors look unrelated.</p><p>So most measures blend in the rings around each hexagon, with less weight farther out.</p></section>
           <section>
             <h2>The default weights</h2>
-            <table class="table"><thead><tr><th>Ring</th><th class="num">Small</th><th class="num">Large</th></tr></thead>
-              <tbody>{#each DEFAULT_WEIGHTS.l9 as w, k (k)}<tr><th>{ringNames[k]}</th><td class="num">{Math.round(w * 100)}%</td><td class="num">{DEFAULT_WEIGHTS.l8[k] ? `${DEFAULT_WEIGHTS.l8[k] * 100}%` : 'Not used'}</td></tr>{/each}</tbody></table>
-            <p>Small hexagons reach about {(3 * RING_MILES.l9).toFixed(1)} mile, large ones {RING_MILES.l8.toFixed(1)}. These are a starting point, not a standard, and you can change them on the map.</p>
+            <table class="table"><thead><tr><th>Ring</th><th class="num">Small</th><th class="num">Medium</th><th class="num">Large, super</th></tr></thead>
+              <tbody>{#each DEFAULT_WEIGHTS.l9 as w, k (k)}<tr><th>{ringNames[k]}</th><td class="num">{Math.round(w * 100)}%</td><td class="num">{DEFAULT_WEIGHTS.l8[k] ? `${DEFAULT_WEIGHTS.l8[k] * 100}%` : 'Not used'}</td><td class="num">{k ? 'Not used' : '100%'}</td></tr>{/each}</tbody></table>
+            <p>Small hexagons reach about {(3 * RING_MILES.l9).toFixed(1)} mile, medium ones {RING_MILES.l8.toFixed(1)}. Large and super hexagons already span whole neighborhoods, so they start without neighbors. These are a starting point, not a standard, and you can change them on the map.</p>
           </section>
           <section><h2>Blend first, then divide</h2><p>Shares and ratios are blended as counts, then divided once. Averaging finished percentages would let a hexagon with two homes count as much as one with two hundred.</p></section>
         </div>
@@ -158,11 +149,15 @@
         <div class="columns">
           <section><h2>Most figures are modeled</h2><p>Homes and jobs are 2025 estimates from a regional model, not a count at each door. They are sound for comparing areas, and less so for a single block.</p></section>
           <section><h2>Census figures have margins of error</h2><p>Income and rent come from a survey over 2019 to 2023. The values here do not show their margins, which are wide in small places.</p></section>
-          <section><h2>Some values run low at the edge</h2><p>For density, streets and destinations, neighbors outside the map count as zero, and more so as you widen the reach. Ratios such as land use diversity and income diversity use only the neighbors that exist.</p></section>
+          <section><h2>Some values run low at the edge</h2><p>For density, streets and destinations, neighbors outside the map count as zero, and more so as you widen the reach. Ratios such as land use diversity and income diversity use only the neighbors that exist.</p><p>Medium, large and super hexagons at the edge can reach past our data. Density still divides by their full area, so it runs low there. Select a hexagon to see how much of it is covered.</p></section>
           <section><h2>Six counties use coarser data</h2><p>Cities and towns in Box Elder, Cache, Morgan, Summit, Tooele and Wasatch counties are filled in from travel model zones, which are spread evenly within each zone.</p></section>
           <section><h2>Some places have no value</h2><p>Gray hexagons have nothing to measure, such as income where nobody lives nearby. The housing inventory does not cover Cache County, so housing attainability is blank there.</p></section>
           <section><h2>Distances are straight lines</h2><p>Freeways, rivers and rail lines can make the real trip much longer.</p></section>
         </div>
+      {:else if topic.id === 'sources'}
+        <section class="sources"><h2>Behind the measures</h2><Sources sources={MEASURES} {menu} /></section>
+        <section class="sources"><h2>Behind the hexagon grid and place names</h2><Sources sources={BOUNDARIES} /></section>
+        <section class="sources"><h2>Used by the map only</h2><p>These load live and do not affect any number.</p><Sources sources={MAP_LAYERS} /></section>
       {:else if topic.id === 'help'}
         <div class="columns">
           <section><h2>Pick a variable</h2><p>Seven main measures sit at the top of the panel. “More variables” opens the rest, including income, each service, housing and jobs by sector.</p></section>
@@ -170,7 +165,7 @@
           <section><h2>Select a hexagon</h2><p>You see its values, how it ranks, and which neighbors count toward them. Fainter neighbors count less.</p></section>
           <section><h2>Change the weights</h2><p>Choose “Adjust” to set how far a neighborhood reaches. The map updates as you drag, and “See what changed” compares it with the default.</p></section>
           <section><h2>Find places</h2><p>Set several conditions at once, then export the hexagons that meet them all.</p></section>
-          <section><h2>Add map layers</h2><p>The layers button on the map switches roads, county lines, city limits, and transit lines and stops. Point at a route or stop to see its riders. The slider there fades the hexagons to show the map beneath.</p></section>
+          <section><h2>Add map layers</h2><p>The Layers button at the top left of the map switches roads, county lines, city limits, and transit lines and stops. Point at a route or stop to see its riders. The slider there fades the hexagons to show the map beneath.</p></section>
           <section><h2>Share your view</h2><p>The page address keeps your variable, weights, hexagon, layers and view. “Share your view” gives you the link.</p></section>
           <section><h2>Take the data with you</h2><p>The Download page has the full files, and can build one for a single city or county in six formats.</p></section>
           <section class="wide">
@@ -194,9 +189,9 @@
             <div class="row links"><a class="btn2" href={filePage('index.R')} target="_blank" rel="noopener"><GitHub />See the script</a><a class="btn2" href={filePage('D_VARIABLE_CALCULATIONS.md')} target="_blank" rel="noopener">Technical reference</a></div>
           </section>
           <section>
-            <h2>What goes in</h2>
-            <div class="scroll"><table class="table"><thead><tr><th>Data</th><th>Source</th><th>Used for</th></tr></thead><tbody>{#each sources as [a, b, c] (a)}<tr><th>{a}</th><td>{b}</td><td>{c}</td></tr>{/each}</tbody></table></div>
-            <h2 class="gap">How we check the map</h2><p>This site blends the neighbors in your browser. A test compares all 32 variables at both hexagon sizes with the published files, and they match.</p>
+            <h2>What goes in</h2><p>Every source has its own address, filter and field listed. The script downloads each one once and keeps the copy in the repository.</p>
+            <div class="row links"><a class="btn2" href="#methods/sources">See all data sources</a></div>
+            <h2 class="gap">How we check the map</h2><p>This site blends the neighbors in your browser. A test compares all 32 variables at all four hexagon sizes with the published files, and they match.</p>
           </section>
         </div>
       {/if}
@@ -228,6 +223,7 @@
   .steps { list-style: none; margin: 0; padding: 0; }
   .steps li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 16px; border-top: 1px solid var(--line); padding: 18px 0 22px; }
   .steps li.coded { grid-template-columns: 34px minmax(0, 1fr) minmax(0, 420px); }
+  .no-code { border-left: 3px solid var(--line-strong); padding-left: 14px; align-self: start; }
   .number { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--frame); color: #fff; font-weight: 700; }
   .steps h2 { font-size: 20px; margin: 3px 0 4px; }
   .steps p { max-width: 66ch; }
@@ -236,6 +232,9 @@
   .scroll { overflow-x: auto; }
   .steps .sum { font-size: 18px; margin-top: 8px; font-weight: 600; }
   .sum strong { color: var(--accent); }
+  .sources { padding: 6px 0 26px; }
+  .sources > h2 { font-size: 20px; margin-bottom: 10px; }
+  .sources > p { margin: -4px 0 10px; }
   .overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 30px; }
   .overview a { border-top: 1px solid var(--line); padding: 20px 0 24px; color: var(--text); text-decoration: none; }
   .overview h2 { margin: 12px 0 4px; }
@@ -254,7 +253,6 @@
   .rebuild h2:not(:first-child) { margin: 24px 0 4px; }
   .rebuild .small { margin-top: 6px; }
   .links { margin-top: 14px; flex-wrap: wrap; }
-  .rebuild .table { margin-top: 10px; }
   footer { margin-top: auto; border-top: 1px solid var(--line); padding: 16px 0 20px; display: flex; align-items: center; gap: 14px; }
   footer p { max-width: 70ch; margin-right: auto; }
   @media (max-width: 1100px) {

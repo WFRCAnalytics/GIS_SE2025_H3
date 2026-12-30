@@ -4,7 +4,8 @@
   import { buildColumns, FORMATS, makeFile, save, weightsText, type FormatId } from '../lib/export';
   import { DEFAULT_WEIGHTS } from '../lib/blend';
   import { app } from '../lib/state.svelte';
-  import type { LevelId } from '../lib/data';
+  import { HEX_AREA } from '../lib/blend';
+  import { LEVELS, RESOLUTION, SIZE_NAME, type LevelId } from '../lib/data';
   import CodeBlock from './CodeBlock.svelte';
   import GitHub from './GitHub.svelte';
   import LanguageIcon from './LanguageIcon.svelte';
@@ -31,6 +32,10 @@
     const used = new Set(data.place);
     return data.places.filter((_, i) => used.has(i));
   });
+  /** A small town can hold the center of no large hexagon. */
+  function keepArea() {
+    if (area.startsWith('p:') && !places.includes(area.slice(2))) area = '';
+  }
   const rows = $derived.by(() => {
     if (!data) return [];
     const all = Array.from({ length: data.n }, (_, i) => i);
@@ -93,14 +98,12 @@
           <optgroup label="Cities and towns">{#each places as p (p)}<option value="p:{p}">{p}</option>{/each}</optgroup>
         </select>
       </label>
-      <div class="pair">
-        <label>Hexagon size
-          <select class="field" bind:value={level}><option value="l9">Small</option><option value="l8">Large</option></select>
-        </label>
-        <label>Format
-          <select class="field" bind:value={format}>{#each FORMATS as f (f.id)}<option value={f.id}>{f.name}</option>{/each}</select>
-        </label>
-      </div>
+      <label>Hexagon size
+        <select class="field" bind:value={level} onchange={keepArea}>{#each LEVELS as l (l)}<option value={l}>{SIZE_NAME[l]} (H3 level {RESOLUTION[l]})</option>{/each}</select>
+      </label>
+      <label>Format
+        <select class="field" bind:value={format}>{#each FORMATS as f (f.id)}<option value={f.id}>{f.name}</option>{/each}</select>
+      </label>
       {#if hasCustom}
         <label class="check"><input type="checkbox" bind:checked={custom} />Use my weights ({weightsText(app.weights[level])})</label>
       {/if}
@@ -128,15 +131,14 @@
     {#if !query}<button class="btn2" onclick={() => (everything = !everything)}>{everything ? 'Show the main columns' : `Show all ${DICTIONARY.length} columns`}</button>{/if}
     <div class="lower rule">
       <div>
-        <h2>Two layers inside</h2>
+        <h2>Four layers inside</h2>
         <table class="table">
           <thead><tr><th>Layer</th><th class="num">Hexagons</th><th class="num">Each covers</th></tr></thead>
           <tbody>
-            <tr><th>Small, H3 level 9</th><td class="num">{app.levels.l9?.data.n.toLocaleString('en-US')}</td><td class="num">0.04 sq mi</td></tr>
-            <tr><th>Large, H3 level 8</th><td class="num">{app.levels.l8?.data.n.toLocaleString('en-US')}</td><td class="num">0.28 sq mi</td></tr>
+            {#each LEVELS as l (l)}<tr><th>{SIZE_NAME[l]}, H3 level {RESOLUTION[l]}</th><td class="num">{app.levels[l]?.data.n.toLocaleString('en-US')}</td><td class="num">{HEX_AREA[l].toFixed(2)} sq mi</td></tr>{/each}
           </tbody>
         </table>
-        <p class="small muted">The small layer also keeps <code>Shape_Length</code> and <code>Shape_Area</code> from its source file.</p>
+        <p class="small muted">The small layer also keeps <code>Shape_Length</code> and <code>Shape_Area</code> from its source file. In the large and super layers, smoothed columns equal the raw ones, because neighbors do not count there by default.</p>
       </div>
       <div class="read">
         <div class="row"><h2 class="grow">Read it without downloading</h2>
@@ -156,7 +158,6 @@
   form { display: flex; flex-direction: column; gap: 10px; }
   form label:not(.check) { font-size: 13.5px; font-weight: 600; display: flex; flex-direction: column; gap: 4px; }
   form .field { font-size: 15px; font-weight: 400; }
-  .pair { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
   .check { display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
   .cite { margin-top: auto; }
   .about { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 34px 30px; }

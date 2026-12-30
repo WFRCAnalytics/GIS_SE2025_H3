@@ -1,4 +1,4 @@
-// Neighbor blending, the browser version of smooth_by_neighbors() in index.R.
+// Neighbor blending, the browser version of section 5 in index.R.
 //
 // Every hexagon is placed once on a dense (i, j) grid. A ring is then the same
 // set of grid offsets for every hexagon, so ring totals need no lookups, and a
@@ -8,12 +8,13 @@ import { cellToLocalIj } from 'h3-js';
 import type { LevelData } from './data.ts';
 
 export const JOBS_PER_HOUSEHOLD = 1.8;
-export const HEX_AREA = { l9: 0.0406, l8: 0.2847 } as const;
-export const DEFAULT_WEIGHTS = { l9: [0.4, 0.3, 0.2, 0.1], l8: [0.5, 0.5] } as const;
-/** Farthest ring people can choose. Both reach about 1.7 miles. */
-export const MAX_RINGS = { l9: 8, l8: 3 } as const;
+export const HEX_AREA = { l9: 0.0406, l8: 0.2847, l7: 1.9928, l6: 13.9496 } as const;
+/** The two largest sizes already span whole neighborhoods, so neighbors only count there when someone adds them. */
+export const DEFAULT_WEIGHTS = { l9: [0.4, 0.3, 0.2, 0.1], l8: [0.5, 0.5], l7: [1], l6: [1] } as const;
+/** Farthest ring people can choose. */
+export const MAX_RINGS = { l9: 8, l8: 3, l7: 3, l6: 3 } as const;
 /** Miles between the centers of neighboring hexagons. */
-export const RING_MILES = { l9: 0.217, l8: 0.573 } as const;
+export const RING_MILES = { l9: 0.217, l8: 0.573, l7: 1.517, l6: 4.013 } as const;
 
 /** Weight of each single hexagon in ring k, given the weight of the whole ring. */
 const perHexagon = (ringWeight: number, k: number) => (k === 0 ? ringWeight : ringWeight / (6 * k));

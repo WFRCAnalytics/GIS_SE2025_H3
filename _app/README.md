@@ -15,13 +15,16 @@ npm run preview  # serve the production build
 npm run basemap  # refresh the basemap styles from UGRC
 npm run extents  # refresh city and county extents from UGRC
 npm run check:python  # run the Python shown in the documentation
+npm run check:duckdb  # run the DuckDB shown in the documentation
 ```
 
 Node 24 or newer is needed, because the tests use its built-in SQLite and TypeScript support.
 
 ## How it works
 
-`index.R` writes one compressed file per hexagon size (`public/data/l9.bin`, `l8.bin`) with **unblended** counts only. The browser blends the neighbors, using the same formulas and the same order as `index.R`: blend the inputs first, then divide. With the default weights the result matches the published `_smoothed` columns, and `npm test` checks this for every variable at both sizes.
+`index.R` writes one compressed file per hexagon size (`public/data/l9.bin`, `l8.bin`, `l7.bin`, `l6.bin`) with **unblended** counts only. The browser blends the neighbors, using the same formulas and the same order as `index.R`: blend the inputs first, then divide. With the default weights the result matches the published `_smoothed` columns, and `npm test` checks this for every variable at all four sizes.
+
+The sizes are small (H3 level 9), medium (8), large (7) and super (6). On Auto the map moves through them as you zoom. The zooms are in `FROM_ZOOM` in `src/lib/state.svelte.ts`.
 
 | Part | Tool |
 |---|---|
@@ -38,13 +41,13 @@ The full files with the default weights are not built here. Those buttons link t
 
 ## Link to a view
 
-Add any of these to the address: `?place=davis-county&show=transit&size=large&opacity=60&layers=roads,lines`
+Add any of these to the address: `?place=davis-county&show=transit&size=medium&opacity=60&layers=roads,lines`
 
 | Part | Values |
 |---|---|
 | `place` | A city (`provo`) or county (`davis-county`) |
 | `show` | A variable id from `src/lib/variables.ts` |
-| `size` | `large` or `small`, or the H3 level `8` or `9`. Left out, it follows the zoom |
+| `size` | `small`, `medium`, `large` or `super`, or the H3 level `9`, `8`, `7` or `6`. Left out, it follows the zoom |
 | `opacity` | 0 to 100 |
 | `layers` | Any of `roads,counties,cities,lines,stops` |
 
@@ -66,7 +69,7 @@ Add any of these to the address: `?place=davis-county&show=transit&size=large&op
 
 ## Add a variable
 
-1. Add its unblended columns to `export_app_data()` in `index.R` and rerun the script.
+1. Add its unblended columns to `app_data` in section 9 of `index.R` and rerun the script.
 2. Add an entry in `src/lib/variables.ts`, and its published columns in `src/methods/dictionary.ts`.
 3. Add its published column to `tests/parity.test.ts`.
 

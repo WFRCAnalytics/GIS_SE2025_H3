@@ -15,6 +15,8 @@ const pair = (base: string, blendedName: string, meaning: string, unit: string, 
   { field: `${base}_raw`, meaning: `${meaning}, this hexagon only`, unit, blank, main: main === 'raw' },
 ];
 const amenity = (key: string, meaning: string) => pair(`destinations_${key}`, `destinations_${key}`, meaning, '0 to 1', 'Never');
+/** The counts behind the shares, so they can be blended again with other weights. */
+const count = (field: string, meaning: string, unit: string, blank = 'Never'): Field => ({ field, meaning: `${meaning}, this hexagon only`, unit, blank });
 const jobs = (field: string, meaning: string): Field => ({ field, meaning, unit: 'jobs', blank: 'No zone data' });
 
 export const DICTIONARY: Field[] = [
@@ -41,6 +43,13 @@ export const DICTIONARY: Field[] = [
   ...amenity('cityhall', 'Has a city hall or county office'),
   ...amenity('park', 'Touches a park'),
   ...amenity('ems', 'Has an ambulance station'),
+  count('income_low', 'Households with lower income, under $60,000', 'households'),
+  count('income_mid', 'Households with middle income, $60,000 to $125,000', 'households'),
+  count('income_high', 'Households with higher income, $125,000 or more', 'households'),
+  count('mf_units', 'Apartments in the housing inventory', 'homes'),
+  count('total_units', 'All homes in the housing inventory', 'homes'),
+  count('renter_under30', 'Renters paying under 30% of income', 'households', 'No Census figure'),
+  count('renter_total', 'All renters whose rent share is known', 'households', 'No Census figure'),
   jobs('industrial_jobs', 'Industrial jobs, broad type'),
   jobs('retail_jobs', 'Retail jobs, broad type'),
   jobs('office_jobs', 'Office jobs, broad type'),

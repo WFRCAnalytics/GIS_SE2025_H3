@@ -1,6 +1,8 @@
 <script lang="ts">
   import { ArrowLeft, FileText } from '@lucide/svelte';
+  import { cellToChildren } from 'h3-js';
   import { tick } from 'svelte';
+  import { SIZE_NAME } from '../lib/data';
   import { drawMap, printed } from '../lib/print.svelte';
   import { placeName, rankAmongHomes } from '../lib/ranking.svelte';
   import { app } from '../lib/state.svelte';
@@ -21,6 +23,13 @@
   );
   const text = $derived((v: (typeof MEASURES)[number], value: number) =>
     Number.isNaN(value) ? 'No data' : `${v.format(value)}${v.unit === 'miles' ? ' mi' : ''}`);
+
+  /** Share of a larger hexagon that has data. Density divides by the whole hexagon, so it runs low at the edge. */
+  const covered = $derived.by(() => {
+    if (i < 0 || app.level === 'l9') return 1;
+    const inside = cellToChildren(app.hexagon!, 9);
+    return inside.filter((id) => app.levels.l9!.data.index.has(id)).length / inside.length;
+  });
 
   let preparing = $state(false);
   async function print() {
@@ -49,9 +58,10 @@
   {:else}
     <div>
       <h1>{app.hexagonLabel ?? place}</h1>
-      <p class="small muted sub">{app.hexagonLabel ? `${place}. ` : ''}{app.level === 'l9' ? 'Small' : 'Large'} hexagon <span class="id">{app.hexagon}</span></p>
+      <p class="small muted sub">{app.hexagonLabel ? `${place}. ` : ''}{SIZE_NAME[app.level]} hexagon <span class="id">{app.hexagon}</span></p>
     </div>
     <p><strong>{col('hhpop')} residents</strong>, <strong>{col('households')} households</strong> and <strong>{col('total_jobs')} jobs</strong> in this hexagon.</p>
+    {#if covered < 0.95}<p class="small muted">Our data covers {Math.max(1, Math.round(covered * 100))}% of this hexagon. Density counts all of its area, so it can run low.</p>{/if}
     <div class="rows">
       {#each rows as { v, value, rank } (v.id)}
         <button aria-pressed={app.variableId === v.id} onclick={() => app.pick(v.id)} title="Show {v.name.toLowerCase()} on the map">
@@ -63,7 +73,7 @@
         </button>
       {/each}
     </div>
-    <p class="small muted">Ranked among hexagons with homes. Transit access uses this hexagon only. The rest include neighbors.</p>
+    <p class="small muted">Ranked among hexagons with homes. {app.current.length > 1 ? 'Transit access uses this hexagon only. The rest include neighbors.' : 'Every measure uses this hexagon only.'}</p>
     <button class="link-btn back" aria-expanded={all} onclick={() => (all = !all)}>{all ? 'Show the main seven' : 'See all 32 values'}</button>
     {#if all}
       {#each MORE_GROUPS as g (g.name)}

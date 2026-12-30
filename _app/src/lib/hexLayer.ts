@@ -4,10 +4,10 @@
 
 import { cellToBoundary, cellToLatLng } from 'h3-js';
 import { MercatorCoordinate, type CustomLayerInterface, type CustomRenderMethodInput, type Map as MapLibreMap } from 'maplibre-gl';
-import type { LevelData, LevelId } from './data.ts';
+import { RESOLUTION, type LevelData, type LevelId } from './data.ts';
 
 const TEXTURE_WIDTH = 256;
-/** Milliseconds one hexagon size takes to dissolve into the other. */
+/** Milliseconds one hexagon size takes to dissolve into another. */
 const FADE = 260;
 
 interface Shapes {
@@ -78,7 +78,7 @@ export class HexLayer implements CustomLayerInterface {
   private pending?: { data: LevelData; colors: Uint8Array };
   private level?: LevelId;
   private leaving?: { level: LevelId; since: number };
-  private upcoming?: LevelData;
+  private upcoming: LevelData[] = [];
   private opacity = 1;
 
   constructor(dark: boolean) {
@@ -97,10 +97,9 @@ export class HexLayer implements CustomLayerInterface {
     this.map?.triggerRepaint();
   }
 
-  /** Upload the shapes of the other size once the map rests, so that switching to it does not stutter. */
-  prepare(data: LevelData) {
-    if (this.shapes.has(data.id)) return;
-    this.upcoming = data;
+  /** Upload the shapes of other sizes once the map rests, so that switching to them does not stutter. */
+  prepare(sizes: LevelData[]) {
+    this.upcoming = sizes.filter((data) => !this.shapes.has(data.id));
     this.map?.triggerRepaint();
   }
 
@@ -179,9 +178,10 @@ export class HexLayer implements CustomLayerInterface {
       }
       this.level = data.id;
       this.pending = undefined;
-    } else if (this.upcoming && !this.map!.isMoving()) {
-      if (!this.shapes.has(this.upcoming.id)) this.shapes.set(this.upcoming.id, this.build(this.upcoming));
-      this.upcoming = undefined;
+    } else if (this.upcoming.length && !this.map!.isMoving()) {
+      const next = this.upcoming.shift()!;
+      if (!this.shapes.has(next.id)) this.shapes.set(next.id, this.build(next));
+      if (this.upcoming.length) this.map!.triggerRepaint();
     }
     if (!this.level) return;
     const t = this.leaving ? Math.min(1, (performance.now() - this.leaving.since) / FADE) : 1;
@@ -201,7 +201,7 @@ export class HexLayer implements CustomLayerInterface {
     // Move the origin in 64-bit math, then hand the result to the GPU
     const m = Float64Array.from(input.defaultProjectionData.mainMatrix as ArrayLike<number>);
     for (let r = 0; r < 4; r++) m[12 + r] += m[r] * s.origin.x + m[4 + r] * s.origin.y;
-    const zoom = this.map!.getZoom() + (level === 'l8' ? 1.4 : 0);
+    const zoom = this.map!.getZoom() + 1.4 * (9 - RESOLUTION[level]);
     gl.useProgram(this.program!);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, s.texture);
