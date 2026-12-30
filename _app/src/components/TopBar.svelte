@@ -16,9 +16,10 @@
 </script>
 
 <header>
-  <a class="brand" href="#map" onclick={(e) => { e.preventDefault(); app.page = 'map'; }}>
-    <img src={logo} alt="WFRC" width="58" height="28" /><span class="name">Urban Form Explorer</span>
-  </a>
+  <div class="brand">
+    <a href="https://wfrc.utah.gov" aria-label="Wasatch Front Regional Council website" title="Wasatch Front Regional Council"><img src={logo} alt="" width="58" height="28" /></a>
+    <a class="name" href="#map" onclick={(e) => { e.preventDefault(); app.page = 'map'; }}>Urban Form Explorer</a>
+  </div>
   {#if IS_DRAFT}<span class="draft" title="Not every number has been checked yet">Draft</span>{/if}
   <Search />
   <nav aria-label="Pages">
@@ -36,7 +37,8 @@
 
 <style>
   header { height: 64px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 16px 0 18px; color: #fff; --accent: #fff; }
-  .brand { display: flex; align-items: center; color: #fff; text-decoration: none; font-weight: 800; white-space: nowrap; }
+  .brand { display: flex; align-items: center; font-weight: 800; white-space: nowrap; }
+  .brand a { color: #fff; text-decoration: none; }
   .brand img { display: block; }
   .draft { flex: none; margin-left: -4px; padding: 4px 9px; border-radius: 99px; background: #febc46; color: #1a1a1a; font-size: 13px; font-weight: 600; line-height: 1; }
   .name { font-size: 18px; margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--frame-line); }
