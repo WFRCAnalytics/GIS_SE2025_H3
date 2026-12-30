@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import { cellToLatLng, latLngToCell } from 'h3-js';
   import { Hexagon, MapPin, Search, X } from '@lucide/svelte';
-  import { locate, searchLocal, searchUtah, type Found } from '../lib/search';
+  import { keyFor, locate, ready, searchExact, searchLocal, searchUtah, tellApart, type Found } from '../lib/search';
   import { app } from '../lib/state.svelte';
 
   let text = $state('');
@@ -12,7 +12,8 @@
   /** Enter was pressed before the answer came, so take the first result when it does. */
   let eager = false;
   let timer = 0;
-  let request: AbortController | undefined;
+  /** Counts what was asked, so a late answer to an old question is dropped. */
+  let turn = 0;
   let message = $state('');
   let input = $state<HTMLInputElement>();
   let box = $state<HTMLElement>();
@@ -22,35 +23,55 @@
 
   function stop() {
     clearTimeout(timer);
-    request?.abort();
-    request = undefined;
+    turn++;
     eager = false;
   }
 
   function oninput() {
     stop();
     open = true;
-    utah = [];
+    message = '';
     const query = text.trim();
-    const ask = query.length > 2 && !local.some((r) => r.kind === 'hexagon');
-    message = ask ? 'Searching' : '';
-    if (ask) timer = window.setTimeout(() => find(query), 300);
+    const places = app.levels.l9?.data.places ?? [];
+    const now = ready(query, places);
+    utah = now.found;
+    if (now.done && now.found.length) return settle();
+    if (!keyFor(query) || local.some((r) => r.kind === 'hexagon')) {
+      if (/^\d+( \w?)?$/.test(query)) message = 'Add the street name';
+      return;
+    }
+    message = 'Searching';
+    void find(query, places);
   }
 
-  async function find(query: string) {
-    const mine = (request = new AbortController());
+  async function find(query: string, places: string[]) {
+    const mine = turn;
     try {
-      const found = await searchUtah(query, app.levels.l9?.data.places ?? [], mine.signal);
-      if (request !== mine) return;
-      utah = found;
+      utah = await searchUtah(query, places).then((found) => (mine === turn ? found : utah));
+      if (mine !== turn) return;
+      if (!utah.length) {
+        // Wait for a pause in the typing before asking about a whole address
+        await new Promise((done) => (timer = window.setTimeout(done, 350)));
+        const exact = await searchExact(query, places);
+        if (mine !== turn) return;
+        utah = exact;
+      }
       message = results.length ? '' : 'Nothing found. Try a street and city, such as 350 N State St, Salt Lake City.';
-      request = undefined;
-      const go = eager;
-      eager = false;
-      if (go && results.length) void take();
+      if (eager && results.length) return void take();
+      settle();
     } catch (e) {
-      if (request === mine) fail(e);
+      if (mine === turn) fail(e);
     }
+  }
+
+  /** Once the typing pauses, splits places that share a name so each can be chosen. */
+  function settle() {
+    const mine = turn;
+    if (!utah.some((r) => (r.keys?.length ?? 0) > 1)) return;
+    timer = window.setTimeout(async () => {
+      const split = await Promise.all(utah.map((r) => (r.keys && r.keys.length > 1 ? tellApart(r) : [r]))).catch(() => null);
+      if (split && mine === turn) utah = split.flat();
+    }, 250);
   }
 
   function fail(e: unknown) {
@@ -60,7 +81,7 @@
 
   /** Enter takes the first result, unless another has the same name. Then the visitor picks. */
   async function take() {
-    if (results[1]?.name !== results[0].name) return choose(results[0]);
+    if (results[0].kind === 'city' || results[1]?.name !== results[0].name) return choose(results[0]);
     await tick();
     box?.querySelector<HTMLElement>('li button')?.focus();
   }
@@ -76,15 +97,25 @@
     if (r.kind === 'hexagon') center = cellToLatLng(r.name).reverse() as [number, number];
     else {
       message = `Finding ${r.name}`;
-      const mine = (request = new AbortController());
+      const mine = turn;
       try {
+        if (r.keys && r.keys.length > 1) {
+          const split = await tellApart(r);
+          if (mine !== turn) return;
+          if (split.length > 1) {
+            utah = split;
+            message = '';
+            return;
+          }
+          r = split[0] ?? r;
+        }
         center = await locate(r);
       } catch (e) {
-        if (request === mine) fail(e);
+        if (mine === turn) fail(e);
         return;
       }
       // Typing again, or closing the search, calls this off
-      if (request !== mine) return;
+      if (mine !== turn) return;
       if (!center) {
         message = `${r.name} is outside the area this map covers.`;
         return;
