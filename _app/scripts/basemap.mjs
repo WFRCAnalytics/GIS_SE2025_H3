@@ -59,7 +59,9 @@ const over = (theme) => [
 ];
 
 const isRoad = (l) => l['source-layer'].startsWith('Roads');
-const ground = ['WesternStates', 'Utah', 'Cemeteries_Poly', 'GolfCourses', 'ParksLocal', 'UtahMajorRiversPoly', 'StreamsNHDHighRes', 'LakesNHDHighRes_OLD', 'GSLWaterLevel2016_simplified50', 'Railroads', 'Buildings'];
+const ground = ['WesternStates', 'Utah', 'Cemeteries_Poly', 'GolfCourses', 'ParksLocal', 'UtahMajorRiversPoly', 'StreamsNHDHighRes', 'LakesNHDHighRes_OLD', 'GSLWaterLevel2016_simplified50', 'Contours_10MeterDEM_50ft_generalized', 'Railroads', 'Buildings'];
+/** County names, and the city names from zoom 12 to 14. */
+const outlined = (l) => /^(Counties|AnnoPoints|muni_pts)/.test(l['source-layer']);
 const waterAndParks = ['LakesNHDHighRes_OLD/label', 'GSLWaterLevel2016_simplified50/label', 'ParksLocal/label'];
 
 async function read(url) {
@@ -76,21 +78,16 @@ for (const [theme, urls] of Object.entries(THEMES)) {
     style.layers.filter((l) => l['source-layer'] && keep(l)).map((l) => {
       const layer = { ...l, id: `${source}:${l.id}`, source, metadata: { group } };
       if (l['source-layer'] === 'Buildings') layer.minzoom = 14;
-      // Shield numbers keep their own colors. Other labels must read over hexagons.
-      if (l.type === 'symbol' && !l.layout['icon-image']) {
+      // Shield numbers and contour heights keep UGRC's colors, and so do its outlined
+      // county and city names, except in the dark theme where they are too dim to
+      // read over hexagons. Every label keeps UGRC's font, size and spacing.
+      const kept = l.layout?.['icon-image'] || l['source-layer'].startsWith('Contours') || (theme === 'light' && outlined(l));
+      if (l.type === 'symbol' && !kept) {
         layer.paint = { ...l.paint, 'text-color': ink, 'text-halo-color': halo, 'text-halo-width': 1.5 };
       }
       return layer;
     });
-  const places = (l) => l.type === 'symbol' && l['source-layer'] === 'CitiesTownsLocations_VT';
-
-  // From zoom 12 to 14 most city names come from another layer, in oversized Arial
-  // Black. Give them the look of the city names at the zooms before.
-  const cities = labels.layers.filter((l) => l['source-layer'] === 'muni_pts' && l.type === 'symbol').map((l) => ({
-    ...l, id: `labels:${l.id}`, source: 'labels', metadata: { group: 'labels' },
-    layout: { ...l.layout, 'text-font': ['Yu Gothic Bold'], 'text-size': 17, 'text-letter-spacing': 0 },
-    paint: { 'text-color': ink, 'text-halo-color': halo, 'text-halo-width': 1.5 },
-  }));
+  const cities = (l) => l['source-layer'] === 'CitiesTownsLocations_VT' || l['source-layer'] === 'muni_pts';
 
   const source = (name, maxzoom) => ({
     type: 'vector',
@@ -110,10 +107,12 @@ for (const [theme, urls] of Object.entries(THEMES)) {
       ...take(base, 'base', 'ground', (l) => l.type !== 'symbol' && ground.includes(l['source-layer'])),
       ...under(theme),
       ...over(theme),
+      ...take(base, 'base', 'labels', (l) => l.type === 'symbol' && l['source-layer'].startsWith('Contours')),
       ...take(base, 'base', 'labels', (l) => l.type === 'symbol' && waterAndParks.includes(l['source-layer'])),
-      ...take(labels, 'labels', 'roads', (l) => l.type === 'symbol' && isRoad(l) && !l.id.includes('Minor Rds - 18k')),
-      ...take(labels, 'labels', 'labels', places),
-      ...cities,
+      ...take(labels, 'labels', 'roads', (l) => l.type === 'symbol' && isRoad(l)),
+      // Place names come last, which puts them on top and gives them the first claim to space
+      ...take(labels, 'labels', 'places', (l) => l.type === 'symbol' && outlined(l) && !cities(l)),
+      ...take(labels, 'labels', 'places', (l) => l.type === 'symbol' && cities(l)),
     ],
   };
   const folder = fileURLToPath(new URL('../public/basemap/', import.meta.url));

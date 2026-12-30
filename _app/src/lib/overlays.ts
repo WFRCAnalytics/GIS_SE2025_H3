@@ -188,9 +188,9 @@ export const HOVER_LAYERS = ['commuter', 'stations', 'stops', 'rail', 'bus'];
 /** Add every overlay, hidden and empty, to a style that has just loaded. */
 export function addOverlays(m: MapLibreMap, dark: boolean) {
   const firstLabel = m.getStyle().layers.find((l) => l.type === 'symbol')?.id;
-  // City names stay above everything here. The map also places the top layer's text
+  // County and city names stay above everything here. The map also places the top layer's text
   // first, so badges and station names give way to them.
-  const firstPlace = m.getStyle().layers.find((l) => l.id.includes('/CitiesTownsLocations'))?.id;
+  const firstPlace = m.getStyle().layers.find((l) => (l.metadata as { group?: string } | undefined)?.group === 'places')?.id;
   const ink = dark ? '#e8eff1' : '#14232e';
   const edge = dark ? '#0a1f28' : '#ffffff';
   for (const id of ['counties', 'cities', 'lines', 'stops']) {
