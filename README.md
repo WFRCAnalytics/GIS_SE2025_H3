@@ -4,6 +4,17 @@ Calculates six **D variables** — a standard framework for measuring urban form
 
 The raw SE inputs (population, households, residential units, total jobs, and the full job-sector breakdown) are also carried straight through to the output and are explorable in the app alongside the calculated D variables. These plain counts are *not* smoothed — at the coarser levels each is simply the sum of its level-9 children (see [Coarser levels](#coarser-levels)).
 
+## The two sites
+
+The results can be explored on a map, the Urban Form Explorer. It is published in two places:
+
+| Site | What it is | Updated by |
+|---|---|---|
+| [**Official**](https://wfrc.utah.gov/maps/what-d-hex/)<br/>wfrc.utah.gov/maps/what-d-hex | The released version. Share this one. | Merging `dev` into `main` |
+| [**Development**](https://wfrcanalytics.github.io/GIS_SE2025_H3/)<br/>wfrcanalytics.github.io/GIS_SE2025_H3 | The next version, for review. It can change at any time, and search engines are asked not to list it. | Every push to `dev` |
+
+Both show a Draft tag until the numbers have been checked. After that, only the development site keeps it. The [app README](_app/README.md) explains how to run and publish the app.
+
 ## Variables
 
 | # | D Variable | Full Name | What it measures |
