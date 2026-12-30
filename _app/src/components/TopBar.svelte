@@ -1,0 +1,56 @@
+<script lang="ts">
+  import { BookOpen, CircleQuestionMark, Download, Moon, Sun } from '@lucide/svelte';
+  import { app } from '../lib/state.svelte';
+  import { REPO } from '../lib/links';
+  import GitHub from './GitHub.svelte';
+  import Search from './Search.svelte';
+
+  function toggleTheme() {
+    app.dark = !app.dark;
+    localStorage.setItem('theme', app.dark ? 'dark' : 'light');
+  }
+</script>
+
+<header>
+  <a class="brand" href="#map" onclick={(e) => { e.preventDefault(); app.page = 'map'; }}>
+    <span class="wfrc">WFRC</span><span class="name">Urban Form Explorer</span>
+  </a>
+  <Search />
+  <nav aria-label="Pages">
+    <a class="link" href="#methods/start" aria-current={app.page === 'methods' ? 'page' : undefined}><BookOpen size={18} />Methods</a>
+    <a class="download" href="#download" aria-current={app.page === 'download' ? 'page' : undefined}><Download size={18} />Download</a>
+  </nav>
+  <span class="divider"></span>
+  <div class="tools">
+    <a href="#methods/help" aria-label="Help" title="Help"><CircleQuestionMark size={19} /></a>
+    <button onclick={toggleTheme} aria-label={app.dark ? 'Switch to light mode' : 'Switch to dark mode'} title={app.dark ? 'Light mode' : 'Dark mode'}>
+      {#if app.dark}<Sun size={19} />{:else}<Moon size={19} />{/if}
+    </button>
+    <a href={REPO} target="_blank" rel="noopener" aria-label="Open the GitHub repository" title="GitHub"><GitHub /></a>
+  </div>
+</header>
+
+<style>
+  header { height: 64px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 16px 0 18px; color: #fff; --accent: #fff; }
+  .brand { display: flex; align-items: center; color: #fff; text-decoration: none; font-weight: 800; white-space: nowrap; }
+  .wfrc { font-size: 21px; letter-spacing: -0.01em; }
+  .name { font-size: 18px; margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--frame-line); }
+  nav, .tools { display: flex; align-items: center; gap: 8px; }
+  .link, .download { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; border-radius: 10px; padding: 0 14px; text-decoration: none; }
+  .link { color: #fff; font-weight: 600; }
+  .link:hover, .link[aria-current], .tools > :hover { background: var(--frame-on); }
+  .download { background: #fff; color: #10313f; font-weight: 700; }
+  .download:hover { background: #dfeaec; }
+  .divider { width: 1px; height: 26px; background: var(--frame-line); }
+  .tools { gap: 2px; }
+  .tools > * { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: #fff; }
+  @media (max-width: 1000px) {
+    .divider, .tools > a { display: none; }
+  }
+  @media (max-width: 760px) {
+    header { height: 56px; padding: 0 8px 0 16px; gap: 6px; }
+    nav { display: none; }
+    .wfrc { font-size: 18px; }
+    .name { font-size: 15px; border: 0; margin-left: 8px; padding: 0; }
+  }
+</style>

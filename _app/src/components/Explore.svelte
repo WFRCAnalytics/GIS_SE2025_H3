@@ -1,0 +1,113 @@
+<script lang="ts">
+  import { ChevronDown, ChevronUp } from '@lucide/svelte';
+  import { MAX_RINGS, RING_MILES } from '../lib/blend';
+  import { app, type Size } from '../lib/state.svelte';
+  import { MORE_GROUPS } from '../lib/variables';
+  import Histogram from './Histogram.svelte';
+  import Modes from './Modes.svelte';
+  import WeightBars from './WeightBars.svelte';
+  import { TILES } from './icons';
+
+  let open = $state(false);
+  const more = MORE_GROUPS.reduce((n, g) => n + g.items.length, 0);
+  const v = $derived(app.variable);
+  const isTile = $derived(TILES.some((t) => t.id === v.id));
+  const reach = $derived((app.current.length - 1) * RING_MILES[app.level]);
+  const sizes: [Size, string][] = [['auto', 'Auto'], ['large', 'Large'], ['small', 'Small']];
+  const heading = $derived(
+    v.kind !== 'count' ? 'Where residents live' : v.unit === 'jobs' ? 'Where these jobs are' : `Where ${v.unit} are`,
+  );
+  const people = $derived(v.kind !== 'count' ? 'residents' : v.unit === 'jobs' ? 'these jobs' : v.unit);
+  const amount = $derived((x: number) => `${v.format(x)}${v.unit === 'miles' ? ' miles' : ''}`);
+
+  function pick(id: string) {
+    app.pick(id);
+    open = false;
+  }
+</script>
+
+<div class="panel">
+  <Modes />
+  <div class="tiles">
+    {#each TILES as t (t.id)}
+      <button aria-pressed={v.id === t.id} onclick={() => pick(t.id)}><t.icon size={20} />{t.label}</button>
+    {/each}
+  </div>
+  <button class={['btn2 more', { chosen: !isTile && !open }]} aria-expanded={open} onclick={() => (open = !open)}>
+    {open ? 'Show fewer variables' : isTile ? `${more} more variables` : v.name}
+    {#if open}<ChevronUp size={18} />{:else}<ChevronDown size={18} />{/if}
+  </button>
+
+  {#if open}
+    {#each MORE_GROUPS as g (g.name)}
+      <div class="group">
+        <h2>{g.name}</h2>
+        <div>{#each g.items as item (item.id)}<button aria-pressed={v.id === item.id} onclick={() => pick(item.id)}>{item.name}</button>{/each}</div>
+      </div>
+    {/each}
+    <p class="small muted">Counts of people, homes and jobs ignore neighbor weights.</p>
+  {:else}
+    <div class="intro"><h1>{v.name}</h1><p class="muted">{v.about}</p></div>
+    <div class="rule">
+      <div class="row head">
+        <h2 class="grow">{heading}</h2>
+        {#if app.range}<button class="link-btn small" onclick={() => (app.range = null)}>Show all</button>{/if}
+      </div>
+      <Histogram bins={app.histogram} scale={app.scale} variable={v} median={app.median} range={app.range} onrange={(r) => (app.range = r)}
+        label="Chart of {people} by {v.name.toLowerCase()}. Half are {v.reversed ? 'within' : 'above'} {amount(app.median)}." />
+      <p class="small note">
+        {#if app.range}
+          Showing {v.format(app.range[0])} {app.range[1] >= app.scale.hi && v.unit !== 'of 1.00' ? 'or more' : `to ${v.format(app.range[1])}`}.
+        {:else if v.kind === 'count'}
+          Half of {people} are in hexagons with more than <strong>{amount(app.median)}</strong>.
+        {:else}
+          Half of residents live {v.reversed ? 'within' : 'above'} <strong>{amount(app.median)}</strong>.
+        {/if}
+        Drag across the chart to show only those places.
+      </p>
+    </div>
+    <div class="rule">
+      {#if v.blended}
+        <div class="row weights">
+          <div class="grow">
+            <h2>Neighbor weights</h2>
+            <span class="small muted">{app.custom ? 'Custom' : 'Default'}, {reach ? `reaching about ${reach.toFixed(1)} mile${reach >= 1.05 ? 's' : ''}` : 'this hexagon only'}</span>
+          </div>
+          <button class="btn2" onclick={() => (app.panel = 'weights')}>Adjust</button>
+        </div>
+        <WeightBars weights={app.current} slots={MAX_RINGS[app.level] + 1} height={46} />
+      {:else}
+        <h2>Each hexagon on its own</h2>
+        <p class="small muted">{v.kind === 'count' ? 'This is a plain count' : 'This measure describes one spot'}, so neighbor weights do not change it.</p>
+      {/if}
+    </div>
+    <div class="rule row size">
+      <h2 class="grow">Hexagon size</h2>
+      <div class="seg" role="group" aria-label="Hexagon size">
+        {#each sizes as [id, name] (id)}<button aria-pressed={app.size === id} onclick={() => (app.size = id)}>{name}</button>{/each}
+      </div>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .tiles button { height: 64px; border: 0; border-radius: 11px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 13px; font-weight: 600; color: var(--text-2); background: var(--field); }
+  .tiles button:hover { background: var(--field-2); }
+  .tiles button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
+  .more { min-height: 38px; padding: 0 13px; margin-top: -6px; justify-content: space-between; font-size: 14.5px; }
+  .more.chosen { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .group { border-top: 1px solid var(--line); padding-top: 9px; margin-top: -5px; }
+  .group h2 { font-size: 15px; margin-bottom: 2px; }
+  .group div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+  .group button { min-height: 24px; border: 0; background: none; padding: 0; font-size: 14.5px; color: var(--accent); text-align: left; }
+  .group button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .group button[aria-pressed='true'] { font-weight: 800; color: var(--text); }
+  .intro h1 { font-size: 30px; margin-bottom: 4px; }
+  .head { margin-bottom: 10px; min-height: 27px; }
+  .note { margin-top: 8px; }
+  .weights { margin-bottom: 8px; line-height: 1.3; }
+  .size { margin-top: auto; }
+  .btn2 { min-height: 38px; }
+  @media (max-width: 760px) { .group button { min-height: 40px; } }
+</style>

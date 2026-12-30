@@ -1,0 +1,83 @@
+// The app recomputes every blended variable in the browser. With the default
+// weights the results have to equal the files index.R publishes.
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+import { Blender, DEFAULT_WEIGHTS, MAX_RINGS, setWeight, taper } from '../src/lib/blend.ts';
+import { parseLevel, type LevelId } from '../src/lib/data.ts';
+import { VARIABLES } from '../src/lib/variables.ts';
+
+const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const db = new DatabaseSync(at('../../_output/wfrc_se_2025_rtp23.gpkg'), { readOnly: true });
+
+for (const id of ['l9', 'l8'] as LevelId[]) {
+  const file = readFileSync(at(`../public/data/${id}.bin`));
+  const data = await parseLevel(id, file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+  const blender = new Blender(data);
+  const published = (field: string) => {
+    const rows = db.prepare(`SELECT hex_id, "${field}" AS v FROM wfrc_se_2025_rtp23_${id}`).all();
+    return new Map(rows.map((r) => [r.hex_id as string, r.v as number | null]));
+  };
+  const compare = (name: string, field: string, values: ArrayLike<number>) =>
+    test(`${id} ${name} matches ${field}`, () => {
+      const expected = published(field);
+      assert.equal(expected.size, data.n);
+      let worst = 0;
+      let missing = 0;
+      data.ids.forEach((h, i) => {
+        const want = expected.get(h);
+        if (want === undefined) assert.fail(`${h} is not in the published file`);
+        // Counts that R left empty are shown as missing in both places
+        if (want === null || Number.isNaN(values[i])) {
+          if ((want === null) !== Number.isNaN(values[i])) missing++;
+          return;
+        }
+        worst = Math.max(worst, Math.abs(values[i] - want) / Math.max(1e-3, Math.abs(want)));
+      });
+      assert.equal(missing, 0, `${missing} hexagons are empty in one place but not the other`);
+      assert.ok(worst < 1e-5, `largest relative difference ${worst}`);
+    });
+
+  for (const v of VARIABLES) {
+    compare(v.id, v.field, v.compute(blender, DEFAULT_WEIGHTS[id]));
+    if (v.blended) compare(`${v.id}, hexagon only`, `${v.field.replace(/_smoothed$/, '')}_raw`, v.compute(blender, [1]));
+  }
+
+  test(`${id} wider reach keeps the inner rings the same`, () => {
+    const before = blender.blend('total_jobs', DEFAULT_WEIGHTS[id]);
+    blender.blend('total_jobs', taper(MAX_RINGS[id]));
+    assert.deepEqual(blender.blend('total_jobs', DEFAULT_WEIGHTS[id]), before);
+  });
+}
+
+test('three tapered rings are the default for small hexagons', () => {
+  taper(3).forEach((w, k) => assert.ok(Math.abs(w - DEFAULT_WEIGHTS.l9[k]) < 1e-12));
+});
+
+test('weights always add to one', () => {
+  for (const [ring, value] of [[0, 1], [0, 0], [2, 0.7], [3, -1], [1, 5]]) {
+    const total = setWeight(taper(3), ring, value).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(total - 1) < 1e-12);
+  }
+  assert.ok(Math.abs(setWeight([1, 0, 0], 0, 0.4).reduce((a, b) => a + b, 0) - 1) < 1e-12);
+});
+
+test('the data dictionary lists exactly the published columns', async () => {
+  const { DICTIONARY } = await import('../src/methods/dictionary.ts');
+  // The small layer keeps two leftovers from its source, noted on the page
+  const skip = ['fid', 'geom', 'Shape_Length', 'Shape_Area'];
+  for (const level of ['l8', 'l9']) {
+    const columns = db.prepare(`PRAGMA table_info("wfrc_se_2025_rtp23_${level}")`).all().map((c) => c.name as string);
+    assert.deepEqual(DICTIONARY.map((d) => d.field).sort(), columns.filter((c) => !skip.includes(c)).sort());
+  }
+});
+
+test('shapefile field names are short and unique', () => {
+  const names = ['hex_id', 'place', 'county', 'weights', ...VARIABLES.map((v) => v.short)];
+  assert.equal(new Set(names).size, names.length);
+  assert.ok(names.every((n) => n.length <= 10));
+  assert.equal(VARIABLES.length, 32);
+});
