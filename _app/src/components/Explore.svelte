@@ -54,7 +54,7 @@
         <h2 class="grow">{heading}</h2>
         {#if app.range}<button class="link-btn small" onclick={() => (app.range = null)}>Show all</button>{/if}
       </div>
-      <Histogram bins={app.histogram} scale={app.scale} variable={v} median={app.median} height={96} range={app.range} onrange={(r) => (app.range = r)}
+      <Histogram bins={app.histogram} scale={app.scale} variable={v} median={app.median} height="var(--chart)" range={app.range} onrange={(r) => (app.range = r)}
         label="Chart of {people} by {v.name.toLowerCase()}. Half are {v.reversed ? 'within' : 'above'} {amount(app.median)}." />
       <p class="small note">
         {#if app.range}
@@ -64,7 +64,7 @@
         {:else}
           Half of residents live {v.reversed ? 'within' : 'above'} <strong>{amount(app.median)}</strong>.
         {/if}
-        Drag across the chart to show only those places.
+        <span class="hint">Drag across the chart to show only those places.</span>
       </p>
     </div>
     <div class="rule">
@@ -115,13 +115,24 @@
   .held { margin-top: -6px; }
   .btn2 { min-height: 38px; }
   @media (max-width: 760px) { .group button { min-height: 40px; } }
-  /* Size and sharing stay in sight however far the panel scrolls */
-  .foot { position: sticky; bottom: 0; z-index: 1; display: flex; flex-direction: column; gap: 10px; margin: auto -20px -20px; padding: 0 20px 14px; background: var(--sheet); }
-  /* Fades what scrolls under, so a covered chart never looks like a short one */
-  .foot::before { content: ''; position: absolute; inset: -14px 0 100%; background: linear-gradient(transparent, var(--sheet)); pointer-events: none; }
+  .foot { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
   .share > :global(.btn) { width: 100%; }
+  /* The chart takes up the slack, so everything fits the window and nothing overlaps.
+     --rest is the height of all else, header included. */
+  .panel { --rest: 810px; --chart: clamp(52px, 100dvh - var(--rest), 124px); }
+  @media (min-width: 761px) and (max-height: 859px) {
+    .panel { --rest: 742px; gap: 10px; padding-block: 14px; }
+    .tiles button { height: 52px; gap: 4px; }
+    .more { margin-top: -4px; }
+    .hint { display: none; }
+  }
+  @media (min-width: 761px) and (max-height: 789px) {
+    .panel { --rest: 699px; }
+    .intro p { display: none; }
+  }
   /* A phone has room to pin only the button */
   @media (max-width: 760px) {
+    .panel { --chart: 110px; }
     .foot { display: contents; }
     .share { position: sticky; bottom: 0; z-index: 1; margin: 0 -20px -20px; padding: 10px 20px; background: var(--sheet); border-top: 1px solid var(--line); }
   }

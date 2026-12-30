@@ -8,7 +8,8 @@
     over?: ArrayLike<number>;
     scale: Scale;
     variable: Variable;
-    height?: number;
+    /** Pixels, or any CSS height. */
+    height?: number | string;
     median?: number;
     label: string;
     range?: [number, number] | null;
@@ -80,7 +81,7 @@
   }
 </script>
 
-<div class="chart" style:height="{height}px">
+<div class="chart" style:height={typeof height === 'number' ? `${height}px` : height}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <svg bind:this={svg} viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={label} class={{ live: onrange }}
     tabindex={onrange ? 0 : undefined} onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={() => (cursor = null)} onkeydown={key}>
