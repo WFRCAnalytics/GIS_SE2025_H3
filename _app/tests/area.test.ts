@@ -30,6 +30,7 @@ test('a county is shown whole, not only where it has hexagons', () => {
     const [west, south, east, north] = boxes[data.county[i]];
     assert.ok(lng > west - 0.01 && lng < east + 0.01 && lat > south - 0.01 && lat < north + 0.01, id);
   });
+  assert.ok(areaBounds('provo', data)![2] > -111.6);
   // Up to the crest of the Wasatch, well past the last homes
   assert.ok(areaBounds('salt-lake-county', data)![2] > -111.56);
 });

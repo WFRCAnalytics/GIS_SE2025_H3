@@ -13,6 +13,7 @@ npm test         # compares the app's numbers with the published GeoPackage
 npm run build    # type check, then production build in dist/
 npm run preview  # serve the production build
 npm run basemap  # refresh the basemap styles from UGRC
+npm run extents  # refresh city and county extents from UGRC
 npm run check:python  # run the Python shown in the documentation
 ```
 
