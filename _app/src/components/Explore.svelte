@@ -1,7 +1,7 @@
 <script lang="ts">
   import { LayoutGrid } from '@lucide/svelte';
-  import { RING_MILES } from '../lib/blend';
-  import { LEVELS, SIZE_NAME } from '../lib/data';
+  import { HEX_AREA, RING_MILES } from '../lib/blend';
+  import { LEVELS, RESOLUTION, SIZE_NAME } from '../lib/data';
   import { app, type Size } from '../lib/state.svelte';
   import { MORE_GROUPS, variable } from '../lib/variables';
   import Histogram from './Histogram.svelte';
@@ -15,6 +15,11 @@
   const isTile = $derived(TILES.some((t) => t.id === v.id));
   const reach = $derived((app.current.length - 1) * RING_MILES[app.level]);
   const sizes: [Size, string][] = [['auto', 'Auto'], ...LEVELS.map((l): [Size, string] => [l, SIZE_NAME[l]])];
+  const sizeNote = $derived((id: Size) =>
+    id === 'auto'
+      ? `Changes as you zoom. Now ${SIZE_NAME[app.level].toLowerCase()}, H3 level ${RESOLUTION[app.level]}`
+      : `H3 level ${RESOLUTION[id]}, ${HEX_AREA[id].toFixed(2)} square miles each`,
+  );
   const heading = $derived(
     v.kind !== 'count' ? 'Where residents live' : v.unit === 'jobs' ? 'Where these jobs are' : `Where ${v.unit} are`,
   );
@@ -88,7 +93,7 @@
       <div class="rule size">
         <h2>Hexagon size</h2>
         <div class="seg" role="group" aria-label="Hexagon size">
-          {#each sizes as [id, name] (id)}<button aria-pressed={app.size === id} onclick={() => (app.size = id)}>{name}</button>{/each}
+          {#each sizes as [id, name] (id)}<button aria-pressed={app.size === id} title={sizeNote(id)} onclick={() => (app.size = id)}>{name}</button>{/each}
         </div>
       </div>
       {#if app.held}<p class="small muted held">Auto stays on {SIZE_NAME[app.hold!].toLowerCase()} while your own weights are in use.</p>{/if}

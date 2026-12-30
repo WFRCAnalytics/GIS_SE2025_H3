@@ -98,14 +98,12 @@
           <optgroup label="Cities and towns">{#each places as p (p)}<option value="p:{p}">{p}</option>{/each}</optgroup>
         </select>
       </label>
-      <div class="pair">
-        <label>Hexagon size
-          <select class="field" bind:value={level} onchange={keepArea}>{#each LEVELS as l (l)}<option value={l}>{SIZE_NAME[l]}</option>{/each}</select>
-        </label>
-        <label>Format
-          <select class="field" bind:value={format}>{#each FORMATS as f (f.id)}<option value={f.id}>{f.name}</option>{/each}</select>
-        </label>
-      </div>
+      <label>Hexagon size
+        <select class="field" bind:value={level} onchange={keepArea}>{#each LEVELS as l (l)}<option value={l}>{SIZE_NAME[l]} (H3 level {RESOLUTION[l]})</option>{/each}</select>
+      </label>
+      <label>Format
+        <select class="field" bind:value={format}>{#each FORMATS as f (f.id)}<option value={f.id}>{f.name}</option>{/each}</select>
+      </label>
       {#if hasCustom}
         <label class="check"><input type="checkbox" bind:checked={custom} />Use my weights ({weightsText(app.weights[level])})</label>
       {/if}
@@ -160,7 +158,6 @@
   form { display: flex; flex-direction: column; gap: 10px; }
   form label:not(.check) { font-size: 13.5px; font-weight: 600; display: flex; flex-direction: column; gap: 4px; }
   form .field { font-size: 15px; font-weight: 400; }
-  .pair { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
   .check { display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
   .cite { margin-top: auto; }
   .about { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 34px 30px; }
