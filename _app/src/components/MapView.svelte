@@ -4,11 +4,10 @@
   // MapLibre looks for its worker beside its own file, which bundling moves
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
   import { untrack } from 'svelte';
-  import { DEFAULT_WEIGHTS } from '../lib/blend';
+  import { BEYOND, DEFAULT_WEIGHTS, ringOpacity } from '../lib/blend';
   import { HexLayer } from '../lib/hexLayer';
   import { app, DEFAULT_OPACITY, SMALL_FROM_ZOOM } from '../lib/state.svelte';
   import { CHANGE, NO_DATA, RAMP, classOf } from '../lib/variables';
-  import { mapImage } from '../lib/print.svelte';
   import { addOverlays, HOVER_LAYERS, OVERLAYS, showOverlay, showRoads } from '../lib/overlays';
   import LayersMenu from './LayersMenu.svelte';
   import HexTip from './HexTip.svelte';
@@ -36,12 +35,7 @@
 
   const rings = $derived(app.panel === 'hexagon' && app.hexagon && app.variable.blended ? app.current.length - 1 : 0);
 
-  /** Neighbors fade by the weight of their ring, but never past the point of being readable. */
-  const fades = $derived.by(() => {
-    const used = app.current.filter((w) => w > 0);
-    const [lo, hi] = [Math.min(...used), Math.max(...used)];
-    return app.current.map((w) => (w === 0 ? 0.2 : hi === lo ? 0.9 : 0.48 + (0.47 * (w - lo)) / (hi - lo)));
-  });
+  const fades = $derived(ringOpacity(app.current));
 
   const colors = $derived.by(() => {
     if (app.status !== 'ready') return null;
@@ -75,7 +69,7 @@
       put(i, known ? ramp[variable.reversed ? 6 - k : k] : none, inRange ? (known ? DEFAULT_OPACITY : 0.5) : 0.1);
     }
     if (rings || (app.panel === 'hexagon' && app.hexagon && variable.blended)) {
-      for (let i = 0; i < data.n; i++) out[i * 4 + 3] = 0.2 * 255;
+      for (let i = 0; i < data.n; i++) out[i * 4 + 3] = BEYOND * 255;
       // Outer rings first, so each inner ring overwrites the disk around it
       for (let k = rings; k >= 0; k--) {
         for (const id of gridDisk(app.hexagon!, k)) {
@@ -186,11 +180,6 @@
       const at = under(e);
       if (at) app.openHexagon(at.id);
     });
-    mapImage.take = () =>
-      new Promise((resolve) => {
-        m.once('render', () => resolve(m.getCanvas().toDataURL('image/jpeg', 0.92)));
-        m.triggerRepaint();
-      });
     return () => m.remove();
   });
 

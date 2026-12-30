@@ -106,6 +106,15 @@ export class Blender {
   }
 }
 
+/** Opacity of each ring around a chosen hexagon. It follows the ring's weight, but never past the point of being readable. */
+export function ringOpacity(weights: readonly number[]): number[] {
+  const used = weights.filter((w) => w > 0);
+  const [lo, hi] = [Math.min(...used), Math.max(...used)];
+  return weights.map((w) => (w === 0 ? BEYOND : hi === lo ? 0.9 : 0.48 + (0.47 * (w - lo)) / (hi - lo)));
+}
+/** Opacity of the hexagons that do not count toward the chosen one. */
+export const BEYOND = 0.2;
+
 /** Weights that fall by an equal step to the edge. Three rings give 40, 30, 20 and 10. */
 export function taper(rings: number): number[] {
   const total = ((rings + 1) * (rings + 2)) / 2;

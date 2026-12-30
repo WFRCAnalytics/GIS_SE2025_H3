@@ -2,12 +2,9 @@
   import logo from '../assets/wfrc-white.png';
   import { BookOpen, Download, Moon, Sun } from '@lucide/svelte';
   import { app } from '../lib/state.svelte';
-  import { REPO } from '../lib/links';
+  import { IS_DRAFT, REPO } from '../lib/links';
   import GitHub from './GitHub.svelte';
   import Search from './Search.svelte';
-
-  // Shown until the published numbers have been checked
-  const IS_DRAFT = true;
 
   function toggleTheme() {
     app.dark = !app.dark;
