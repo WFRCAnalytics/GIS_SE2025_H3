@@ -251,17 +251,20 @@ class AppState {
     this.range = range?.length === 2 && range.every(Number.isFinite) ? [range[0], range[1]] : null;
     const find = q.get('find');
     if (find !== null) {
-      this.conditions = find.split(',').flatMap((text) => {
+      const found = find.split(',').flatMap((text) => {
         const [id, side, ...rest] = text.split('.');
         const value = Number(rest.join('.'));
         return variable(id).id === id && Number.isFinite(value) ? [{ id, atLeast: side !== 'max', value }] : [];
       });
+      // One condition per variable, as in the panel. The first one counts.
+      this.conditions = found.filter((c, k) => found.findIndex((o) => o.id === c.id) === k);
     }
     const layers = q.get('layers')?.split(',');
     for (const o of OVERLAYS) this.overlays[o.id] = layers ? layers.includes(o.id) : DEFAULT_OVERLAYS[o.id];
     this.place = q.get('place');
     const at = q.get('at')?.split(',').map(Number);
-    if (at?.length === 3 && at.every(Number.isFinite)) {
+    // The map cannot start from a latitude past the poles or a zoom below 0
+    if (at?.length === 3 && at.every(Number.isFinite) && Math.abs(at[1]) <= 90 && at[2] >= 0) {
       this.camera = { lng: at[0], lat: at[1], zoom: at[2] };
       this.fit = sizeAt(at[2]);
     }

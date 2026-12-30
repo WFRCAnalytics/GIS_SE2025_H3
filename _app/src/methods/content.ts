@@ -2,6 +2,7 @@
 // uses, for one real hexagon, so the text cannot drift from the results.
 
 import { DEFAULT_WEIGHTS, HEX_AREA, JOBS_PER_HOUSEHOLD, type Blender } from '../lib/blend';
+import { INCOME_RANGES } from '../lib/income';
 import { variable } from '../lib/variables';
 
 /** In Sugar House, near 2100 South and 1100 East in Salt Lake City. */
@@ -89,7 +90,7 @@ export function topics(b: Blender): Topic[] {
       id: 'transit', menu: 'Transit access', variableId: 'transit', title: 'How far is the nearest frequent stop?',
       lead: 'Transit is most useful when you do not need a timetable, so only frequent service counts.',
       steps: [
-        { title: 'Find the frequent stops', text: 'We use the UTA schedule. A stop counts if the typical wait between weekday arrivals is 15 minutes or less, or if commuter rail stops there.', r: 'summarise(\n  wait = median(wait, na.rm = TRUE),\n  route_type = min(route_type),\n  .by = stop_id\n) |>\n  filter(wait <= 15 | route_type %in% c(1, 2))' },
+        { title: 'Find the frequent stops', text: 'We use the UTA schedule. A stop counts if the typical wait between weekday arrivals is 15 minutes or less and the average is 20 or less, or if commuter rail stops there.', r: 'summarise(\n  median_wait = median(wait, na.rm = TRUE),\n  average_wait = mean(wait, na.rm = TRUE),\n  route_type = min(route_type),\n  .by = stop_id\n) |>\n  filter(\n    (median_wait <= 15 & average_wait <= 20) |\n      route_type %in% c(1, 2))' },
         { title: 'Measure to the closest one', text: 'The distance is a straight line from the center of the hexagon, measured in a map projection made for Utah. The web map projection would stretch it by about 32%. Larger hexagons take the average of the small ones inside.', sum: ['From our hexagon', `${n(result('transit'), 2)} miles`], r: 'mutate(\n  center = st_transform(\n    st_centroid(geometry), 26912),\n  nearest_stop = st_geometry(frequent_stops)[\n    st_nearest_feature(center, frequent_stops)],\n  transit_dist = as.numeric(st_distance(\n    center, nearest_stop,\n    by_element = TRUE)) / 1609.34\n)' },
       ],
       care: 'It covers frequent transit only, not walking, biking or driving. Real walks are longer than straight lines, especially across freeways, rivers and rail lines.',
@@ -98,7 +99,7 @@ export function topics(b: Blender): Topic[] {
       id: 'income_mix', menu: 'Income diversity', variableId: 'income_mix', title: 'Do all income groups live here?',
       lead: 'A median hides the spread. This score asks whether lower, middle and higher income households live near each other.',
       steps: [
-        { title: 'Split the region into three groups', text: 'The lines are under $60,000, $60,000 to $125,000, and $125,000 or more. They come from the data, so each group holds roughly a third of the region’s households.', r: 'mutate(\n  share_so_far =\n    cumsum(households) / sum(households),\n  income_group = cut(\n    share_so_far, c(0, 1 / 3, 2 / 3, 1),\n    labels = c("income_low", "income_mid",\n               "income_high"))\n)' },
+        { title: 'Split the region into three groups', text: `The groups are ${INCOME_RANGES.low}, ${INCOME_RANGES.mid}, and ${INCOME_RANGES.high}. They come from the data, so each holds roughly a third of the region’s households. The Census counts households in income brackets, so exact thirds are not possible.`, r: 'mutate(\n  share_so_far =\n    cumsum(households) / sum(households),\n  income_group = cut(\n    share_so_far, c(0, 1 / 3, 2 / 3, 1),\n    labels = c("income_low", "income_mid",\n               "income_high"))\n)' },
         { title: 'Count each group in and around the hexagon', text: `After blending: ${n(tiers[0], 1)} lower, ${n(tiers[1], 1)} middle and ${n(tiers[2], 1)} higher income households.`, rings: [['income_low', 'Lower'], ['income_mid', 'Middle'], ['income_high', 'Higher']], r: 'summarise(\n  across(c(income_low, income_mid, income_high),\n         \\(x) sum(x * weight, na.rm = TRUE)),\n  .by = hex_id\n)' },
         { title: 'Divide the smallest by the largest', text: 'A score of 1 means the three groups are equal. A score of 0 means one is missing.', sum: [`${n(Math.min(...tiers), 1)} ÷ ${n(Math.max(...tiers), 1)}`, n(result('income_mix'), 2)], r: 'mutate(income_diversity =\n  pmin(income_low, income_mid, income_high) /\n    pmax(income_low, income_mid, income_high))' },
       ],

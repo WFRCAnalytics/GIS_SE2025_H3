@@ -20,7 +20,12 @@
   // Links can use ? as well as #. The address then settles on #.
   app.fromHash(location.hash || (location.search && `#map${location.search}`));
   // Follow the device until someone picks a theme with the button
-  const stored = localStorage.getItem('theme');
+  let stored: string | null = null;
+  try {
+    stored = localStorage.getItem('theme');
+  } catch {
+    // Some browsers block site storage. The map works without it.
+  }
   app.dark = stored ? stored === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
 
   onMount(() => {

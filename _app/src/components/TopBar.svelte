@@ -9,7 +9,11 @@
 
   function toggleTheme() {
     app.dark = !app.dark;
-    localStorage.setItem('theme', app.dark ? 'dark' : 'light');
+    try {
+      localStorage.setItem('theme', app.dark ? 'dark' : 'light');
+    } catch {
+      // Storage is blocked or full, so the choice lasts until the page closes
+    }
   }
 </script>
 

@@ -66,7 +66,8 @@
       const v = values[i];
       const known = !Number.isNaN(v);
       const k = known ? classOf(v, scale.breaks) : 0;
-      const inRange = !range || (v >= range[0] && (v < range[1] || range[1] >= scale.hi));
+      // The first and last bars also hold the values past either end of the chart
+      const inRange = !range || ((v >= range[0] || range[0] <= scale.lo) && (v < range[1] || range[1] >= scale.hi));
       put(i, known ? ramp[variable.reversed ? 6 - k : k] : none, inRange ? (known ? DEFAULT_OPACITY : 0.5) : 0.1);
     }
     if (rings || (app.panel === 'hexagon' && app.hexagon && variable.blended)) {

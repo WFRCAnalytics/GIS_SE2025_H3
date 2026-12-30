@@ -33,7 +33,7 @@ export const DUCKDB: Record<string, (string | { note: string })[]> = {
     LOAD,
     NEAR,
     measure(`sum(weight * (residential_units
-    + total_jobs / 1.8)) / 0.0406
+    + total_jobs / 1.8)) / 0.0433
     AS density`),
   ],
   mix: [
@@ -120,7 +120,8 @@ FROM (
       ORDER BY arrival) AS wait
   FROM arrivals)
 GROUP BY stop_id
-HAVING median(wait) <= 15
+HAVING (median(wait) <= 15
+    AND avg(wait) <= 20)
   OR (median(wait) IS NOT NULL
       AND min(kind) IN (1, 2));`,
     `-- EPSG 26912 is UTM zone 12N, for Utah

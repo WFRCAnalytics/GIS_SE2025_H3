@@ -1,6 +1,8 @@
 // The Python shown in the documentation, one list of steps per measure.
 // scripts/check_python.py runs exactly this code against the published file.
 
+import { INCOME_COLUMNS } from '../lib/income.ts';
+
 const LOAD = `# pip install geopandas h3
 # Run inside a copy of the repository
 import geopandas as gpd, h3, pandas as pd
@@ -49,7 +51,7 @@ example[["residential_units", "total_jobs"]]`,
 
 homes = blend(hexes["residential_units"])
 jobs = blend(hexes["total_jobs"])`,
-    `density = (homes + jobs / 1.8) / 0.0406`,
+    `density = (homes + jobs / 1.8) / 0.0433`,
   ],
   mix: [
     `${LOAD}
@@ -111,10 +113,12 @@ times["wait"] = times.groupby(
     "stop_id")["arrival"].diff()
 
 by_stop = times.groupby("stop_id").agg(
-    wait=("wait", "median"),
+    median=("wait", "median"),
+    average=("wait", "mean"),
     kind=("route_type", "min"))
 frequent = by_stop[
-    (by_stop["wait"] <= pd.Timedelta("15min"))
+    (by_stop["median"] <= pd.Timedelta("15min"))
+    & (by_stop["average"] <= pd.Timedelta("20min"))
     | by_stop["kind"].isin([1, 2])]`,
     `stops = pd.read_csv(gtfs + "stops.txt")
 stops = stops[stops["stop_id"].isin(frequent.index)]
@@ -161,9 +165,9 @@ def bins(first, last):
     return groups[[f"B19001_{i:03}"
         for i in range(first, last + 1)]].sum(axis=1)
 
-groups["lower"] = bins(2, 11)
-groups["middle"] = bins(12, 14)
-groups["higher"] = bins(15, 17)`,
+groups["lower"] = bins(${INCOME_COLUMNS.low.join(', ')})
+groups["middle"] = bins(${INCOME_COLUMNS.mid.join(', ')})
+groups["higher"] = bins(${INCOME_COLUMNS.high.join(', ')})`,
     `${CENTERS}
 
 ${SPREAD}

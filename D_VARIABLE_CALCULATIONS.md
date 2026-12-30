@@ -32,13 +32,14 @@ The settings at the top of the script. `sizes` has one row per hexagon size:
 ```r
 # One row per hexagon size. `ring0` is the hexagon itself, and each ring weight is
 # the share given to the whole ring. L7 and L6 hexes already span whole
-# neighborhoods, so neighbors do not count there by default.
+# neighborhoods, so neighbors do not count there by default. The areas are the median
+# of the hexagons in this region, which are 6 to 7% larger than the H3 world average.
 sizes <- tribble(
   ~level, ~res, ~hex_area_sqmi, ~ring0, ~ring1, ~ring2, ~ring3,
-  "l9",     9L,         0.0406,    0.4,    0.3,    0.2,    0.1,
-  "l8",     8L,         0.2847,    0.5,    0.5,    0.0,    0.0,
-  "l7",     7L,         1.9928,    1.0,    0.0,    0.0,    0.0,
-  "l6",     6L,        13.9496,    1.0,    0.0,    0.0,    0.0
+  "l9",     9L,         0.0433,    0.4,    0.3,    0.2,    0.1,
+  "l8",     8L,         0.3031,    0.5,    0.5,    0.0,    0.0,
+  "l7",     7L,         2.1195,    1.0,    0.0,    0.0,    0.0,
+  "l6",     6L,        14.8340,    1.0,    0.0,    0.0,    0.0
 )
 
 # A full ring k holds 6 x k hexes, and each gets an equal part of the ring's weight
@@ -61,7 +62,8 @@ Section 5 blends every input at every size in two steps:
 ```r
 ## List every hex with its neighbors out to ring 3. Neighbors outside the study area
 ## drop out and their weight is not passed on, so values run low at the edge rather
-## than leaning on the few neighbors that exist.
+## than leaning on the few neighbors that exist. Income and transit distance are
+## averages, so they are divided by the weight that is there.
 neighbors <- hexes |>
   st_drop_geometry() |>
   select(level, hex_id) |>
@@ -80,20 +82,25 @@ blended_hexes <- neighbors |>
   left_join(
     hexes |>
       st_drop_geometry() |>
-      mutate(has_income = if_else(is.na(demographics), 0, 1)) |>
+      mutate(has_income = if_else(is.na(demographics), 0, 1), in_grid = 1) |>
       select(neighbor = hex_id, all_of(se_counts), design, starts_with("destinations_"),
              demographics, has_income, starts_with("income_"), mf_units, total_units,
-             renter_under30, renter_total, transit_dist),
+             renter_under30, renter_total, in_grid, transit_dist),
     join_by(neighbor)
   ) |>
   summarise(across(households:transit_dist, \(x) sum(x * weight, na.rm = TRUE)), .by = c(level, hex_id)) |>
-  # The blend averages only the hexes that have an income, which also fills gaps
-  mutate(demographics = na_if(demographics / has_income, NaN)) |>
+  mutate(
+    # The blend averages only the hexes that have an income, which also fills gaps
+    demographics = na_if(demographics / has_income, NaN),
+    # A missing neighbor is not zero miles from transit, so only real ones count
+    transit_dist = transit_dist / in_grid
+  ) |>
   left_join(select(st_drop_geometry(hexes), hex_id, no_se_data), join_by(hex_id))
 ```
 
 - Neighbors outside the study area are dropped and their weight is not passed on, so hexagons at the edge get less than the full weight.
 - Missing values count as zero, except for income (see [Demographics](#5-demographics)).
+- Transit distance is divided by the weight of the neighbors that exist (`in_grid`), because a missing neighbor counted as 0 miles would make the edge look close to transit.
 - Inputs are blended first and the formulas applied afterwards. Section 6 runs the same formulas on the plain inputs (`_raw`) and on the blended ones (`_smoothed`).
 
 ---
@@ -164,6 +171,8 @@ The B19001 ACS table provides household **counts** (not percentages or medians) 
 ```
 density = (residential_units + total_jobs / 1.8) / hex_area_sqmi   # each size uses its own area
 ```
+
+The areas are the median of the region's own hexagons (0.0433, 0.3031, 2.1195 and 14.834 square miles). Hexagons vary by about 2% across the region. Files generated before December 30, 2026 used the H3 world averages, so their densities are 6 to 7% too high.
 
 Box Elder, Tooele, Morgan, Cache, Summit, and Wasatch counties are populated via the USTM TAZ expansion (see [Areas outside the WF Model region](README.md#areas-outside-the-wf-model-region)), not excluded. A hex is `NA` only if it ends up with genuinely no real SE data — tracked in the `no_se_data` column — which today means a hex added by that expansion that still has zero TAZ overlap (e.g. a sliver right at a boundary edge). An L8 hex is `NA` if any of its L9 children lack real SE data.
 
@@ -242,7 +251,7 @@ income_diversity = min(income_low, income_mid, income_high) / max(income_low, in
 
 **Higher is better** (score → 1 = all three tiers equally represented; score = 0 if any tier is empty). Hexes with no households → `NA`.
 
-**Income groups (`income_groups`):** by default the brackets are split where the region's running share of households passes one third and two thirds, so each group holds about a third of them and the limits move with new ACS data. To fix the limits, set `income_group_floors_k`, for example `c(60, 125)`.
+**Income groups (`income_groups`):** by default the brackets are split where the region's running share of households passes one third and two thirds, so each group holds about a third of them (28%, 36% and 36% in the 2019–2023 data) and the limits move with new ACS data. The app states the limits in `_app/src/lib/income.ts`, and a test fails when they no longer match. To fix the limits, set `income_group_floors_k`, for example `c(60, 125)`.
 
 ```r
 income_groups <- bg_income_dist |>
@@ -264,7 +273,7 @@ income_groups <- bg_income_dist |>
 **ACS data source:**
 
 - **Table:** `B19001` — Household Income in the Past 12 Months (in inflation-adjusted dollars)
-- **Geography:** Block group, state of Utah (9-county WFRC/MAG study area, including Cache)
+- **Geography:** Block group, state of Utah (10-county WFRC/MAG study area, including Cache)
 - **Vintage:** 2019–2023 ACS 5-year estimates
 - **Cache:** `_data/remote/demographics/bg_income_dist.gpkg`
 
@@ -272,7 +281,7 @@ The table provides household **counts** for all 16 income brackets (`B19001_002`
 
 **Steps:** the brackets are added up into the three groups for each block group, the three counts are carried over to the L9 hexes with `interpolate_pw()` and household weights, and L8, L7 and L6 sum them. The counts are blended with the neighbors before the score is calculated.
 
-**App display:** `RdYlGn9` palette, `invert: false`. Green = high diversity score (all three tiers represented), red = low score (one or more tiers scarce/absent). Score range 0–1.
+**App display:** the app's shared color ramp, from pale yellow (low score, one or more tiers scarce or absent) through green to dark teal (high score, all three tiers represented). Score range 0–1.
 
 ### 5c. Rental Housing Attainability Index
 
@@ -306,7 +315,7 @@ hexes <- hexes |>
 - **Cache:** `_data/remote/demographics/hui.gpkg`
 - **Coverage note:** HUI has no records for Cache County — hexes there receive `NA` once smoothing has pulled in every neighbor and still found nothing, consistent with the project's "no data ≠ zero" convention
 
-**Component 2 — Renter affordability:** ACS `B25070` (gross rent as % of household income), tract level. `renter_under30` = sum of "<10%" through "25.0–29.9%" categories; `renter_total` = total renter HH − "not computed". Both counts are interpolated from tract polygons to hexes (household-weighted areal interpolation, identical `interpolate_pw()` pattern to the Income Diversity bin interpolation) rather than a hard "hex inherits its containing tract's value" lookup — a hex fully inside one tract recovers that tract's exact ratio (re-verified directly against `_output/wfrc_se_2025_rtp23.gpkg`: max floating-point diff `2.220446e-16` across hexes fully contained in one tract; the hex count itself shifts run to run as the expansion counties grow, so treat any specific count here as a snapshot, not a fixed fact), while a hex straddling two tracts gets a genuine household-weighted blend instead of an arbitrary single-tract pick.
+**Component 2 — Renter affordability:** ACS `B25070` (gross rent as % of household income), tract level. `renter_under30` = sum of "<10%" through "25.0–29.9%" categories; `renter_total` = total renter HH − "not computed". Both counts are interpolated from tract polygons to hexes with `interpolate_pw()`, as for the Income Diversity brackets, weighted by households. Each hexagon carries its households at a single point, so all of its renters come from the one tract that holds that point. Its raw ratio is therefore always exactly that tract's ratio, even where the hexagon straddles two tracts. Values from different tracts mix only in the neighbor smoothing and in the sums for L8, L7 and L6.
 
 ```r
 ## Attainability: renters, and those who pay under 30% of their income on rent. The
@@ -330,7 +339,7 @@ hexes <- hexes |>
 ```
 
 - **Table:** `B25070` — Gross Rent as a Percentage of Household Income in the Past 12 Months
-- **Geography:** Census tract, 9-county WFRC/MAG study area
+- **Geography:** Census tract, 10-county WFRC/MAG study area
 - **Vintage:** 2019–2023 ACS 5-year estimates, fetched directly via `tidycensus::get_acs()` — not Esri Living Atlas, per UTA/WFRC agreement, to keep the region's demographic pulls on one consistent data path
 - **Cache:** `_data/remote/demographics/tract_renter_burden.gpkg`
 
@@ -349,9 +358,11 @@ hexes <- hexes |>
 
 ### 6. Distance to Transit
 
-Nearest-neighbor distance (miles) from each hex centroid to a frequent UTA transit stop, neighbor-smoothed. Frequent = weekday median headway ≤ 15 minutes, or GTFS `route_type` 1 or 2 (heavy/commuter rail).
+Nearest-neighbor distance (miles) from each hex centroid to a frequent UTA transit stop, neighbor-smoothed. Frequent = weekday median headway ≤ 15 minutes and average headway ≤ 20 minutes, or GTFS `route_type` 1 or 2 (heavy/commuter rail).
 
 Distances are measured in UTM zone 12N (EPSG:26912), not in the hexagons' Web Mercator projection (EPSG:3857), which stretches distances in Utah by about 32%. Files generated before December 29, 2026 were measured in Web Mercator, so their distances are that much too long.
+
+The average headway rule leaves out stops where a few buses come close together and then none for an hour. The smoothed distance averages only the neighbors that exist. Files generated before December 30, 2026 used the median alone, and counted missing neighbors as 0 miles, so their smoothed distances run low at the edge.
 
 ---
 

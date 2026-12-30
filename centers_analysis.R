@@ -101,10 +101,9 @@ sf::write_sf(muc_flags, gdb_path, layer = OUT_NAME, driver = "OpenFileGDB", appe
 unlink(list.files(gdb_path, pattern = "\\.spx$", full.names = TRUE))
 
 if (file.exists(zip_path)) unlink(zip_path)
-old_wd <- setwd(file.path(root, "_output"))
-on.exit(setwd(old_wd), add = TRUE)
-zip(basename(zip_path), files = basename(gdb_path), flags = "-r9X")
-setwd(old_wd)
+# Zip from inside _output, so the archive holds just "<name>.gdb/..."
+withr::with_dir(dirname(zip_path), zip(basename(zip_path), files = basename(gdb_path), flags = "-r9X"))
+stopifnot("The geodatabase was not zipped" = file.exists(zip_path))
 unlink(gdb_path, recursive = TRUE)
 
 if (file.exists(gpkg_path)) unlink(gpkg_path)

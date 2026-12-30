@@ -8,13 +8,14 @@ import { cellToLocalIj } from 'h3-js';
 import type { LevelData } from './data.ts';
 
 export const JOBS_PER_HOUSEHOLD = 1.8;
-export const HEX_AREA = { l9: 0.0406, l8: 0.2847, l7: 1.9928, l6: 13.9496 } as const;
+/** Square miles of a typical hexagon in this region, as in index.R. H3's world averages are 6 to 7% smaller. */
+export const HEX_AREA = { l9: 0.0433, l8: 0.3031, l7: 2.1195, l6: 14.834 } as const;
 /** The two largest sizes already span whole neighborhoods, so neighbors only count there when someone adds them. */
 export const DEFAULT_WEIGHTS = { l9: [0.4, 0.3, 0.2, 0.1], l8: [0.5, 0.5], l7: [1], l6: [1] } as const;
 /** Farthest ring people can choose. */
 export const MAX_RINGS = { l9: 8, l8: 3, l7: 3, l6: 3 } as const;
-/** Miles between the centers of neighboring hexagons. */
-export const RING_MILES = { l9: 0.217, l8: 0.573, l7: 1.517, l6: 4.013 } as const;
+/** Miles between the centers of neighboring hexagons in this region. */
+export const RING_MILES = { l9: 0.224, l8: 0.592, l7: 1.565, l6: 4.14 } as const;
 
 /** Weight of each single hexagon in ring k, given the weight of the whole ring. */
 const perHexagon = (ringWeight: number, k: number) => (k === 0 ? ringWeight : ringWeight / (6 * k));

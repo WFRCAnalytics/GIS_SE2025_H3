@@ -11,7 +11,29 @@ permissions:
   contents: read
 
 jobs:
+  # Runs the Python and DuckDB shown in the documentation and compares the results with the
+  # published files. Neither site deploys when they differ.
+  samples:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: _app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install geopandas==1.1.3 pandas==3.0.1 h3==4.5.1 duckdb==1.5.5
+      - name: Check the DuckDB samples
+        run: npm run check:duckdb
+      - name: Check the Python samples
+        run: npm run check:python
+
   pages:
+    needs: samples
     if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     permissions:
@@ -47,6 +69,7 @@ jobs:
         uses: actions/deploy-pages@v5
 
   ftp:
+    needs: samples
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Never cancelled halfway, which could leave the official site half updated
@@ -72,8 +95,10 @@ jobs:
       - run: npm run build
         env:
           VITE_CHANNEL: release
-      - uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+      - uses: SamKirkland/FTP-Deploy-Action@110f9186c050f71550953127052e77650219c287 # v4.4.0
         with:
+          # The action's default, plain ftp, sends the password unencrypted
+          protocol: ftps
           server: ${{ secrets.FTP_HOST }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}

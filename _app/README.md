@@ -7,7 +7,7 @@ The public map for the hexagon measures that `index.R` calculates for the WFRC/M
 | Official | <https://wfrc.utah.gov/maps/what-d-hex/> | Merging `dev` into `main`, by FTP |
 | Development | <https://wfrcanalytics.github.io/GIS_SE2025_H3/> | Every push to `dev`, on GitHub Pages |
 
-Both are built by [`deploy.yml`](../.github/workflows/deploy.yml), which runs the tests first. Both show a Draft tag until `RELEASE_IS_DRAFT` in `src/lib/release.ts` is set to `false`. The development site always shows it, and asks search engines not to list it.
+Both are built by [`deploy.yml`](../.github/workflows/deploy.yml), which first runs the tests and the documentation's Python and DuckDB samples. Nothing is published when one of them fails. Both show a Draft tag until `RELEASE_IS_DRAFT` in `src/lib/release.ts` is set to `false`. The development site always shows it, and asks search engines not to list it.
 
 ## Run it
 
@@ -89,4 +89,4 @@ If you change a weight or constant at the top of `index.R`, change it in `src/li
 
 ## Publish
 
-GitHub Actions tests, builds and publishes the app when a change to `_app/` reaches `main`. To host it at another path, change `base` in `vite.config.ts`.
+GitHub Actions tests, builds and publishes the app on every push to `dev` or `main`. To host it at another path, change `base` in `vite.config.ts`.

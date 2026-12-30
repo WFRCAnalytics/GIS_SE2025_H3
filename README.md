@@ -78,18 +78,18 @@ Inputs are blended *before* the formulas run, so a hexagon with two homes never 
 
 Urban form characteristics describe the environment a person *experiences*, not the contents of an arbitrary polygon. A resident living near the edge of a hex cell is equally shaped by what lies in the neighboring cells — a park one block away is just as accessible whether or not it falls within the same hex boundary. Raw per-hex values capture only what lands strictly inside a ~0.04 sq mi footprint, which can produce sharp artificial discontinuities at cell boundaries and miss critical nearby features.
 
-Neighbor-weighted smoothing (up to 3 H3 rings, roughly a 0.5-mile radius) provides a **place-based** perspective that reflects the built environment someone actually experiences from that location. It is applied to the *inputs* of each variable formula before the formula is evaluated, so the smoothed value remains conceptually meaningful (e.g., smoothed density is still persons + jobs per sq mi, not an average of density scores).
+Neighbor-weighted smoothing (up to 3 H3 rings, roughly a 0.7-mile radius) provides a **place-based** perspective that reflects the built environment someone actually experiences from that location. It is applied to the *inputs* of each variable formula before the formula is evaluated, so the smoothed value remains conceptually meaningful (e.g., smoothed density is still persons + jobs per sq mi, not an average of density scores).
 
 The center cell retains the largest weight (40%), so each hex's own character dominates the result — smoothing reduces edge artifacts without washing out local variation.
 
 | Ring | Approximate radius | Default weight | Effect |
 |------|--------------------|---------------|--------|
 | 0 (self) | — | 0.40 | Anchors value to the cell itself |
-| 1 | ~0.15 mi | 0.30 | Immediate neighbors |
-| 2 | ~0.30 mi | 0.20 | Near surroundings |
-| 3 | ~0.50 mi | 0.10 | Extended neighborhood |
+| 1 | ~0.22 mi | 0.30 | Immediate neighbors |
+| 2 | ~0.45 mi | 0.20 | Near surroundings |
+| 3 | ~0.67 mi | 0.10 | Extended neighborhood |
 
-Weights are configurable at the top of `index.R` and must sum to 1. For edge cells (on the boundary of the study area), each present neighbor still receives the same fixed per-cell weight (`ring_weight / max_ring_size`), but missing neighbors simply contribute nothing — their weight is not redistributed. This means edge cells have a total weight slightly below 1.0, which is intentional: it avoids over-inflating the influence of the few present neighbors just because the cell happens to sit at a boundary.
+Weights are configurable at the top of `index.R` and must sum to 1. For edge cells (on the boundary of the study area), each present neighbor still receives the same fixed per-cell weight (`ring_weight / max_ring_size`), but missing neighbors simply contribute nothing — their weight is not redistributed. This means edge cells have a total weight slightly below 1.0, which is intentional: it avoids over-inflating the influence of the few present neighbors just because the cell happens to sit at a boundary. Income and distance to transit are the exceptions: they are averages, so they are divided by the weight that is present.
 
 The app's **Raw (Unsmoothed)** map panel shows each variable computed with no neighbor influence (center weight = 1.0), allowing direct comparison of the two representations.
 
@@ -108,9 +108,9 @@ The WFRC SE 2025 gdb (the primary input, referred to here as the WF Model region
 | H3 level | Name in the app | Each covers | Default weights |
 |---|---|---|---|
 | 9 | Small | 0.04 sq mi | 40 / 30 / 20 / 10 |
-| 8 | Medium | 0.28 sq mi | 50 / 50 |
-| 7 | Large | 2.0 sq mi | 100 (no neighbors) |
-| 6 | Super | 14 sq mi | 100 (no neighbors) |
+| 8 | Medium | 0.30 sq mi | 50 / 50 |
+| 7 | Large | 2.1 sq mi | 100 (no neighbors) |
+| 6 | Super | 15 sq mi | 100 (no neighbors) |
 
 Two different aggregation rules apply when moving from level 9 to a coarser level:
 
@@ -214,9 +214,9 @@ Rather than measuring spread across all 16 individual ACS income brackets (which
 
 | Tier | Income range | How defined |
 |------|-------------|-------------|
-| **Lower** | Less than $60,000/yr | Bottom third of regional households |
-| **Middle** | $60,000 – $124,999/yr | Middle third of regional households |
-| **Higher** | $125,000+/yr | Top third of regional households |
+| **Lower** | Less than $60,000/yr | Roughly the bottom third of regional households |
+| **Middle** | $60,000 – $124,999/yr | Roughly the middle third of regional households |
+| **Higher** | $125,000+/yr | Roughly the top third of regional households |
 
 These boundaries come from the data itself: the ACS household counts for the entire WFRC/MAG region are added up, and the lines are drawn where the cumulative total crosses one-third and two-thirds. This means each tier represents roughly the same number of households region-wide, and the boundaries reflect local economic reality rather than an arbitrary national threshold.
 
@@ -227,7 +227,7 @@ score = min(lower_share, middle_share, higher_share)
       / max(lower_share, middle_share, higher_share)
 ```
 
-- **Score = 1.0** — all three groups are equally represented. The neighborhood is a true cross-section of the region.
+- **Score = 1.0** — all three groups are equally represented. The region as a whole scores about 0.77, because its own groups are not exactly equal.
 - **Score = 0.5** — the smallest group has about half the share of the largest group. Some mix, but one tier dominates.
 - **Score = 0** — at least one group is entirely absent. The neighborhood is the exclusive domain of one or two income groups.
 
@@ -242,12 +242,14 @@ score = min(lower_share, middle_share, higher_share)
 #### ACS data source
 
 **Table:** `B19001` — Household Income in the Past 12 Months (in inflation-adjusted dollars)  
-**Geography:** Block group, state of Utah (9-county WFRC/MAG study area)  
+**Geography:** Block group, state of Utah (10-county WFRC/MAG study area)  
 **Vintage:** 2019–2023 ACS 5-year estimates  
 **Brackets used:** All 16 (`B19001_002` through `B19001_017`, from "Less than $10,000" to "$200,000 or more")  
 **Cache:** `_data/remote/demographics/bg_income_dist.gpkg`
 
-The 16 ACS brackets are narrower at lower incomes (every $5,000) and wider at higher incomes (up to $50,000 wide). This is why the Lower tier spans more individual ACS brackets than Middle or Higher — the tier boundaries are drawn on household counts, not on bracket counts, so each tier still represents an equal share of regional households.
+The 16 ACS brackets are narrower at lower incomes (every $5,000) and wider at higher incomes (up to $50,000 wide). This is why the Lower tier spans more individual ACS brackets than Middle or Higher — the tier boundaries are drawn on household counts, not on bracket counts.
+
+Limits can only fall between brackets, so the tiers are close to thirds but not equal: about 28%, 36% and 36% of households in the 2019–2023 data. No other pair of limits comes closer.
 
 #### Changing the tier boundaries
 
@@ -290,7 +292,7 @@ Both components follow the project's standard smoothing principle: compute a hex
 
 **What it captures:** How accessible transit is on foot from a given location. Only **frequent** service is measured — infrequent buses running every hour are not a genuine travel alternative for most trips. Shorter distances indicate that transit is a viable option for daily travel.
 
-Nearest-neighbor distance (miles) from each hex centroid to a frequent UTA transit stop, neighbor-smoothed. A stop is classified as frequent if its weekday median headway is ≤ 15 minutes, or if it serves commuter or heavy rail (GTFS `route_type` 1 or 2). Distances are straight lines measured in UTM zone 12N; files generated before December 29, 2026 used Web Mercator and run about 32% too long.
+Nearest-neighbor distance (miles) from each hex centroid to a frequent UTA transit stop, neighbor-smoothed. A stop is classified as frequent if its weekday median headway is ≤ 15 minutes and its average headway is ≤ 20 minutes, or if it serves commuter or heavy rail (GTFS `route_type` 1 or 2). Distances are straight lines measured in UTM zone 12N; files generated before December 29, 2026 used Web Mercator and run about 32% too long.
 
 ---
 
@@ -303,10 +305,10 @@ jobs_per_household <- 1.8
 
 sizes <- tribble(         # Area and ring weights of each size (weights must sum to 1)
   ~level, ~res, ~hex_area_sqmi, ~ring0, ~ring1, ~ring2, ~ring3,
-  "l9",     9L,         0.0406,    0.4,    0.3,    0.2,    0.1,
-  "l8",     8L,         0.2847,    0.5,    0.5,    0.0,    0.0,
-  "l7",     7L,         1.9928,    1.0,    0.0,    0.0,    0.0,
-  "l6",     6L,        13.9496,    1.0,    0.0,    0.0,    0.0
+  "l9",     9L,         0.0433,    0.4,    0.3,    0.2,    0.1,
+  "l8",     8L,         0.3031,    0.5,    0.5,    0.0,    0.0,
+  "l7",     7L,         2.1195,    1.0,    0.0,    0.0,    0.0,
+  "l6",     6L,        14.8340,    1.0,    0.0,    0.0,    0.0
 )
 
 center_weights <- tribble( # Edit freely to add, remove or reclassify center types

@@ -36,13 +36,14 @@ jobs_per_household <- 1.8  # Jobs-to-Household ratio for WFRC/MAG region
 
 # One row per hexagon size. `ring0` is the hexagon itself, and each ring weight is
 # the share given to the whole ring. L7 and L6 hexes already span whole
-# neighborhoods, so neighbors do not count there by default.
+# neighborhoods, so neighbors do not count there by default. The areas are the median
+# of the hexagons in this region, which are 6 to 7% larger than the H3 world average.
 sizes <- tribble(
   ~level, ~res, ~hex_area_sqmi, ~ring0, ~ring1, ~ring2, ~ring3,
-  "l9",     9L,         0.0406,    0.4,    0.3,    0.2,    0.1,
-  "l8",     8L,         0.2847,    0.5,    0.5,    0.0,    0.0,
-  "l7",     7L,         1.9928,    1.0,    0.0,    0.0,    0.0,
-  "l6",     6L,        13.9496,    1.0,    0.0,    0.0,    0.0
+  "l9",     9L,         0.0433,    0.4,    0.3,    0.2,    0.1,
+  "l8",     8L,         0.3031,    0.5,    0.5,    0.0,    0.0,
+  "l7",     7L,         2.1195,    1.0,    0.0,    0.0,    0.0,
+  "l6",     6L,        14.8340,    1.0,    0.0,    0.0,    0.0
 )
 
 # A full ring k holds 6 x k hexes, and each gets an equal part of the ring's weight
@@ -79,7 +80,9 @@ income_brackets <- tibble(
 )
 
 # Where the middle and the higher income group start, in thousands of dollars, for
-# example c(60, 125). NULL splits the region's households into thirds.
+# example c(60, 125). NULL splits the region's households into rough
+# thirds, so new Census data can move the limits. The app names them in
+# _app/src/lib/income.ts, and its tests fail when the two do not match.
 income_group_floors_k <- NULL
 
 acs_counties <- c("Box Elder", "Davis", "Weber", "Salt Lake", "Utah",
@@ -510,7 +513,9 @@ hexes <- hexes |>
   )
 
 ## Distance to Transit: find the stops with frequent weekday service, which means a
-## median wait of 15 minutes or less, or heavy or commuter rail (route_type 1 or 2)
+## median wait of 15 minutes or less, or heavy or commuter rail (route_type 1 or 2).
+## The average wait has to be 20 minutes or less too, because a median alone lets in
+## stops where a few buses come close together and then none for an hour.
 frequent_stops <- file.path(gtfs_dir, "stop_times.txt") |>
   read_csv(col_types = cols(arrival_time = "c", departure_time = "c")) |>
   inner_join(read_csv(file.path(gtfs_dir, "trips.txt"), show_col_types = FALSE), join_by(trip_id)) |>
@@ -522,8 +527,13 @@ frequent_stops <- file.path(gtfs_dir, "stop_times.txt") |>
   mutate(arrival = as.numeric(hour) * 60 + as.numeric(minute) + as.numeric(second) / 60) |>
   arrange(stop_id, arrival) |>
   mutate(wait = lead(arrival) - arrival, .by = stop_id) |>
-  summarise(wait = median(wait, na.rm = TRUE), route_type = min(route_type), .by = stop_id) |>
-  filter(!is.na(wait), wait <= 15 | route_type %in% c(1, 2)) |>
+  summarise(
+    median_wait  = median(wait, na.rm = TRUE),
+    average_wait = mean(wait, na.rm = TRUE),
+    route_type   = min(route_type),
+    .by = stop_id
+  ) |>
+  filter(!is.na(median_wait), (median_wait <= 15 & average_wait <= 20) | route_type %in% c(1, 2)) |>
   inner_join(read_csv(file.path(gtfs_dir, "stops.txt"), show_col_types = FALSE), join_by(stop_id)) |>
   st_as_sf(coords = c("stop_lon", "stop_lat"), crs = 4326L) |>
   st_transform(distance_crs)
@@ -595,7 +605,8 @@ hexes <- hexes |>
 
 ## List every hex with its neighbors out to ring 3. Neighbors outside the study area
 ## drop out and their weight is not passed on, so values run low at the edge rather
-## than leaning on the few neighbors that exist.
+## than leaning on the few neighbors that exist. Income and transit distance are
+## averages, so they are divided by the weight that is there.
 neighbors <- hexes |>
   st_drop_geometry() |>
   select(level, hex_id) |>
@@ -614,15 +625,19 @@ blended_hexes <- neighbors |>
   left_join(
     hexes |>
       st_drop_geometry() |>
-      mutate(has_income = if_else(is.na(demographics), 0, 1)) |>
+      mutate(has_income = if_else(is.na(demographics), 0, 1), in_grid = 1) |>
       select(neighbor = hex_id, all_of(se_counts), design, starts_with("destinations_"),
              demographics, has_income, starts_with("income_"), mf_units, total_units,
-             renter_under30, renter_total, transit_dist),
+             renter_under30, renter_total, in_grid, transit_dist),
     join_by(neighbor)
   ) |>
   summarise(across(households:transit_dist, \(x) sum(x * weight, na.rm = TRUE)), .by = c(level, hex_id)) |>
-  # The blend averages only the hexes that have an income, which also fills gaps
-  mutate(demographics = na_if(demographics / has_income, NaN)) |>
+  mutate(
+    # The blend averages only the hexes that have an income, which also fills gaps
+    demographics = na_if(demographics / has_income, NaN),
+    # A missing neighbor is not zero miles from transit, so only real ones count
+    transit_dist = transit_dist / in_grid
+  ) |>
   left_join(select(st_drop_geometry(hexes), hex_id, no_se_data), join_by(hex_id))
 
 # 6. Calculate the D Variables -------------------------------------------------
