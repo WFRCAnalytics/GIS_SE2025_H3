@@ -247,6 +247,13 @@ export const classOf = (v: number, breaks: readonly number[]) => {
   while (k < breaks.length && v >= breaks[k]) k++;
   return k;
 };
+/** Where a value falls along seven equal color boxes, from 0 to 1. */
+export function placeOnScale(v: number, s: Scale): number {
+  const edges = [s.lo, ...s.breaks, s.hi];
+  const k = classOf(v, s.breaks);
+  const within = (v - edges[k]) / (edges[k + 1] - edges[k]);
+  return (k + Math.min(1, Math.max(0, within))) / (edges.length - 1);
+}
 export const colorOf = (v: Variable, value: number, breaks: readonly number[]) => {
   if (Number.isNaN(value)) return NO_DATA;
   const k = classOf(value, breaks);
