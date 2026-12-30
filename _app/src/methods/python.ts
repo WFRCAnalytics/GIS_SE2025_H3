@@ -121,10 +121,12 @@ stops = stops[stops["stop_id"].isin(frequent.index)]
 stops = gpd.GeoDataFrame(
     geometry=gpd.points_from_xy(
         stops["stop_lon"], stops["stop_lat"]),
-    crs=4326).to_crs(hexes.crs)
+    crs=4326).to_crs(26912)
 
+# UTM zone 12N. The hexagons' own web map
+# projection stretches distances in Utah
 nearest = gpd.GeoDataFrame(
-    geometry=hexes.centroid
+    geometry=hexes.centroid.to_crs(26912)
 ).sjoin_nearest(stops, distance_col="meters")
 transit = nearest.groupby(
     level=0)["meters"].first() / 1609.34`,

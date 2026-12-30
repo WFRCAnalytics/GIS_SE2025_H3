@@ -481,6 +481,10 @@ se_hex <- sf::read_sf(
 hex_ids <- se_hex$hex_id
 hex_crs <- sf::st_crs(se_hex)
 
+# The hexagons are in Web Mercator, which stretches distances in Utah by about
+# 32%, so anything measured in miles is measured in UTM zone 12N instead.
+DISTANCE_CRS <- 26912L
+
 # Raw SE input columns — defined here (not just at L8, where they're also used
 # for aggregation) so the hex-grid-expansion section below can NA them out for
 # newly-added hexes with no TAZ data yet.
@@ -701,7 +705,7 @@ frequent_ids <- st_wd |>
 frequent_stops <- stops_txt |>
   dplyr::filter(stop_id %in% frequent_ids) |>
   sf::st_as_sf(coords = c("stop_lon", "stop_lat"), crs = 4326L) |>
-  sf::st_transform(hex_crs)
+  sf::st_transform(DISTANCE_CRS)
 
 # ── 1. Level-9 Pipeline ────────────────────────────────────────────────────────
 
@@ -859,7 +863,7 @@ attainability_index_raw <- (attain_mf_share_raw + attain_renter_afford_raw) / 2 
 attainability_index     <- (attain_mf_share + attain_renter_afford) / 2 * 100
 
 ## Distance to Transit
-centroids        <- sf::st_centroid(sf::st_geometry(se_hex))
+centroids        <- sf::st_transform(sf::st_centroid(sf::st_geometry(se_hex)), DISTANCE_CRS)
 dist_mat         <- sf::st_distance(centroids, frequent_stops)
 nearest_col      <- apply(dist_mat, 1L, which.min)
 transit_dist_raw <- as.numeric(dist_mat[cbind(seq_len(nrow(se_hex)), nearest_col)]) / 1609.34
@@ -1077,7 +1081,7 @@ attainability_index_raw_l8 <- (attain_mf_share_raw_l8 + attain_renter_afford_raw
 attainability_index_l8     <- (attain_mf_share_l8 + attain_renter_afford_l8) / 2 * 100
 
 ## Distance to Transit (L8)
-centroids_l8        <- sf::st_centroid(sf::st_geometry(se_l8))
+centroids_l8        <- sf::st_transform(sf::st_centroid(sf::st_geometry(se_l8)), DISTANCE_CRS)
 dist_mat_l8         <- sf::st_distance(centroids_l8, frequent_stops)
 nearest_col_l8      <- apply(dist_mat_l8, 1L, which.min)
 transit_dist_raw_l8 <- as.numeric(dist_mat_l8[cbind(seq_len(nrow(se_l8)), nearest_col_l8)]) / 1609.34

@@ -111,9 +111,9 @@ export function topics(b: Blender): Topic[] {
       lead: 'Transit is most useful when you do not need a timetable, so only frequent service counts.',
       steps: [
         { title: 'Find the frequent stops', text: 'We use the UTA schedule. A stop counts if the typical wait between weekday arrivals is 15 minutes or less, or if commuter rail stops there.', r: 'filter(headway <= 15 |\n         route_type %in% c(1L, 2L))' },
-        { title: 'Measure to the closest one', text: 'The distance is a straight line from the center of the hexagon.', sum: ['From our hexagon', `${n(result('transit'), 2)} miles`], r: 'transit_dist_raw <-\n  dist_mat[cbind(seq_len(nrow(se_hex)),\n                 nearest_col)] / 1609.34' },
+        { title: 'Measure to the closest one', text: 'The distance is a straight line from the center of the hexagon, measured in a map projection made for Utah. The web map projection would stretch it by about 32%.', sum: ['From our hexagon', `${n(result('transit'), 2)} miles`], r: 'centroids <- st_transform(\n  st_centroid(st_geometry(se_hex)), 26912)\ndist_mat <- st_distance(\n  centroids, frequent_stops)\nnearest_col <- apply(dist_mat, 1, which.min)\ntransit_dist_raw <-\n  dist_mat[cbind(seq_len(nrow(se_hex)),\n                 nearest_col)] / 1609.34' },
       ],
-      care: 'These distances run about 32% too long, because they are measured on a web map projection that stretches Utah. Real walks are also longer than straight lines.',
+      care: 'Real walks are longer than straight lines, especially across freeways, rivers and rail lines.',
     },
     {
       id: 'income', menu: 'Household income', variableId: 'income', title: 'What is the typical household income?',

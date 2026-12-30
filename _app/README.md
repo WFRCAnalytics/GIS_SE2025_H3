@@ -74,7 +74,6 @@ If you change a weight or constant at the top of `index.R`, change it in `src/li
 ## Things to know
 
 - **Income and transit distance are shown for each hexagon alone.** The published `demographics_smoothed` counts neighbors without an income figure as zero dollars, which pulls values down beside empty land. The app does not repeat that.
-- **Transit distances run about 32% too long.** `index.R` measures them in the hexagons' Web Mercator projection, which stretches Utah. The app shows the published values and says so in the documentation.
 - **Address search uses UGRC's geocoder**, through their public [masquerade](https://github.com/agrc/masquerade) service, which needs no API key. It suggests addresses, places and ZIP codes while someone types. The service takes most of a second to answer, so the app asks once for a short start such as "350 n" and narrows that list itself. That short start, and sometimes the full text, is sent to UGRC. City names and hexagon IDs are matched in the browser.
 
 ## Publish

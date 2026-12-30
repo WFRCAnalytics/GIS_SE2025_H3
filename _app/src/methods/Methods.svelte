@@ -161,7 +161,7 @@
           <section><h2>Some values run low at the edge</h2><p>For density, streets and destinations, neighbors outside the map count as zero, and more so as you widen the reach. Ratios such as mix and income mix use only the neighbors that exist.</p></section>
           <section><h2>Six counties use coarser data</h2><p>Cities and towns in Box Elder, Cache, Morgan, Summit, Tooele and Wasatch counties are filled in from travel model zones, which are spread evenly within each zone.</p></section>
           <section><h2>Some places have no value</h2><p>Gray hexagons have nothing to measure, such as income where nobody lives. The housing inventory does not cover Cache County, so rental attainability is blank there.</p></section>
-          <section><h2>Distances are straight lines</h2><p>Freeways, rivers and rail lines can make the real trip much longer. Published transit distances also run about 32% too long, because of the map projection they are measured in.</p></section>
+          <section><h2>Distances are straight lines</h2><p>Freeways, rivers and rail lines can make the real trip much longer.</p></section>
         </div>
       {:else if topic.id === 'help'}
         <div class="columns">

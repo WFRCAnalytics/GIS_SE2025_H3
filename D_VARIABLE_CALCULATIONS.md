@@ -494,6 +494,8 @@ attainability_index     <- (attain_mf_share + attain_renter_afford) / 2 * 100
 
 Nearest-neighbor distance (miles) from each hex centroid to a frequent UTA transit stop, neighbor-smoothed. Frequent = weekday median headway ≤ 15 minutes, or GTFS `route_type` 1 or 2 (heavy/commuter rail).
 
+Distances are measured in UTM zone 12N (EPSG:26912), not in the hexagons' Web Mercator projection (EPSG:3857), which stretches distances in Utah by about 32%. Files generated before December 29, 2026 were measured in Web Mercator, so their distances are that much too long.
+
 ---
 
 ## Classification Breaks
