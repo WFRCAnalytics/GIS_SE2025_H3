@@ -78,8 +78,6 @@ for (const [theme, urls] of Object.entries(THEMES)) {
     style.layers.filter((l) => l['source-layer'] && keep(l)).map((l) => {
       const layer = { ...l, id: `${source}:${l.id}`, source, metadata: { group } };
       if (l['source-layer'] === 'Buildings') layer.minzoom = 14;
-      // UGRC's contours are too faint to notice beside colored hexagons
-      if (l.type === 'line' && l['source-layer'].startsWith('Contours')) layer.paint = { ...l.paint, 'line-opacity': theme === 'light' ? 0.45 : 0.75 };
       // Shield numbers and contour heights keep UGRC's colors, and so do its outlined
       // county and city names, except in the dark theme where they are too dim to
       // read over hexagons. Every label keeps UGRC's font, size and spacing.
