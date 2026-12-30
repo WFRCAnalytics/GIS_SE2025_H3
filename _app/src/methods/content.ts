@@ -112,14 +112,14 @@ export function topics(b: Blender): Topic[] {
         { title: 'Find the frequent stops', text: 'We use the UTA schedule. A stop counts if the typical wait between weekday arrivals is 15 minutes or less, or if commuter rail stops there.', r: 'filter(headway <= 15 |\n         route_type %in% c(1L, 2L))' },
         { title: 'Measure to the closest one', text: 'The distance is a straight line from the center of the hexagon.', sum: ['From our hexagon', `${n(result('transit'), 2)} miles`], r: 'transit_dist_raw <-\n  dist_mat[cbind(seq_len(nrow(se_hex)),\n                 nearest_col)] / 1609.34' },
       ],
-      care: 'Real walks are longer than straight lines, especially across freeways, rail lines and rivers. Neighbors are not blended in here, because a distance is already about one spot.',
+      care: 'These distances run about 32% too long, because they are measured on a web map projection that stretches Utah. Real walks are also longer than straight lines.',
     },
     {
       id: 'income', menu: 'Household income', variableId: 'income', title: 'What is the typical household income?',
       lead: 'This is the median, so half of households earn more and half earn less.',
       steps: [
-        { title: 'Start from the Census', text: 'The American Community Survey, 2019 to 2023, gives the median for each block group. Block groups are larger than our hexagons and have uneven shapes.', r: 'tidycensus::get_acs(\n  geography = "block group",\n  variables = "B19013_001", year = 2023)' },
-        { title: 'Carry it over to the hexagons', text: 'Where a hexagon touches several block groups, each one counts by how many households it has there.', sum: ['Our hexagon', variable('income').format(result('income'))], r: 'demographics_interp <- interpolate_pw(\n  from = bg_income, to = se_hex,\n  extensive     = FALSE,\n  weights       = se_hex,\n  weight_column = "hh_weight")' },
+        { title: 'Start from the Census', text: 'The American Community Survey, 2019 to 2023, gives the median for each block group. Block groups have uneven shapes, and most are larger than our hexagons.', r: 'tidycensus::get_acs(\n  geography = "block group",\n  variables = "B19013_001", year = 2023)' },
+        { title: 'Carry it over to the hexagons', text: 'Each hexagon with homes takes the figure of the block group around its center, so nearby hexagons often share one value.', sum: ['Our hexagon', variable('income').format(result('income'))], r: 'demographics_interp <- interpolate_pw(\n  from = bg_income, to = se_hex,\n  extensive     = FALSE,\n  weights       = se_hex,\n  weight_column = "hh_weight")' },
       ],
       care: 'The map shows each hexagon on its own. The published files also have a blended income column. It treats places without a figure as zero, so it runs low next to empty land.',
     },
@@ -145,6 +145,6 @@ export function topics(b: Blender): Topic[] {
     },
     { id: 'limits', menu: 'Limits to know', title: 'What these numbers cannot tell you', lead: 'The measures describe places. They do not grade them, and a low value is not a bad neighborhood.' },
     { id: 'rebuild', menu: 'Rebuild it yourself', title: 'Rebuild it yourself', lead: 'Every input, setting and line of code is public. One R script takes the source data to the finished map and files.' },
-    { id: 'help', menu: 'Using the map', title: 'Using the map', lead: 'Six things worth knowing before you start.' },
+    { id: 'help', menu: 'Using the map', title: 'Using the map', lead: 'A few things worth knowing before you start.' },
   ];
 }

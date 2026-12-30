@@ -25,7 +25,7 @@
       </tbody>
     </table>
     <p class="small">Neighbor weights, from this hexagon outward: {weightsText(app.current)}{app.custom ? ' (custom)' : ' (default)'}. Most figures are modeled estimates for 2025. {location.href}</p>
-    <p class="small">Map: OpenFreeMap, OpenMapTiles, OpenStreetMap contributors.</p>
+    <p class="small">Map: UGRC{app.overlays.lines || app.overlays.stops ? ', transit from UTA' : ''}.</p>
   {:else}
     <p>Pick a hexagon on the map, then choose One-page PDF.</p>
   {/if}

@@ -4,6 +4,7 @@
 import { getResolution, isValidCell } from 'h3-js';
 import { Blender, DEFAULT_WEIGHTS, MAX_RINGS, sameWeights } from './blend.ts';
 import { loadLevel, type LevelId } from './data.ts';
+import { DEFAULT_OVERLAYS, OVERLAYS, type OverlayId } from './overlays.ts';
 import { histogram, variable, weightedMedian, type Scale, type Variable } from './variables.ts';
 
 export type Page = 'map' | 'methods' | 'download';
@@ -51,6 +52,8 @@ class AppState {
   range = $state<[number, number] | null>(null);
   conditions = $state<Condition[]>(START_CONDITIONS.map((c) => ({ ...c })));
   dark = $state(false);
+  overlays = $state<Record<OverlayId, boolean>>({ ...DEFAULT_OVERLAYS });
+  overlayStatus = $state<Partial<Record<OverlayId, 'loading' | 'failed'>>>({});
   /** Set to move the map. The map clears it. */
   flyTo = $state.raw<{ center: [number, number]; zoom: number } | null>(null);
 
@@ -146,6 +149,7 @@ class AppState {
     if (this.hexagon && this.panel === 'hexagon') q.set('hex', this.hexagon);
     if (this.range) q.set('range', this.range.join('_'));
     if (this.panel === 'find') q.set('find', this.conditions.map((c) => `${c.id}.${c.atLeast ? 'min' : 'max'}.${c.value}`).join(','));
+    if (OVERLAYS.some((o) => this.overlays[o.id] !== DEFAULT_OVERLAYS[o.id])) q.set('layers', OVERLAYS.filter((o) => this.overlays[o.id]).map((o) => o.id).join(','));
     const { lng, lat, zoom } = this.camera;
     q.set('at', `${lng.toFixed(4)},${lat.toFixed(4)},${zoom.toFixed(2)}`);
     return `#map?${q}`;
@@ -183,6 +187,8 @@ class AppState {
         return variable(id).id === id && Number.isFinite(value) ? [{ id, atLeast: side !== 'max', value }] : [];
       });
     }
+    const layers = q.get('layers')?.split(',');
+    for (const o of OVERLAYS) this.overlays[o.id] = layers ? layers.includes(o.id) : DEFAULT_OVERLAYS[o.id];
     const at = q.get('at')?.split(',').map(Number);
     if (at?.length === 3 && at.every(Number.isFinite)) this.camera = { lng: at[0], lat: at[1], zoom: at[2] };
   }

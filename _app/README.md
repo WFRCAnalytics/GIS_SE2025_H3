@@ -12,6 +12,8 @@ npm run dev      # http://localhost:5173/GIS_SE2025_H3/
 npm test         # compares the app's numbers with the published GeoPackage
 npm run build    # type check, then production build in dist/
 npm run preview  # serve the production build
+npm run basemap  # refresh the basemap styles from UGRC
+npm run check:python  # run the Python shown on the Methods pages
 ```
 
 Node 24 or newer is needed, because the tests use its built-in SQLite and TypeScript support.
@@ -23,7 +25,8 @@ Node 24 or newer is needed, because the tests use its built-in SQLite and TypeSc
 | Part | Tool |
 |---|---|
 | Interface | Svelte 5, TypeScript, Vite |
-| Map | MapLibre GL JS with an OpenFreeMap basemap |
+| Map | MapLibre GL JS with UGRC's vector Lite basemap, and its dark version |
+| Map layers | UGRC boundaries, and UTA routes and stops with ridership, read live when switched on |
 | Hexagons | One WebGL layer that recolors without rebuilding shapes |
 | Hexagon math | h3-js |
 | Exports | GDAL in WebAssembly (GeoPackage, geodatabase, shapefile), hyparquet-writer (GeoParquet), plain code (GeoJSON, CSV) |
@@ -40,9 +43,11 @@ The full files with the default weights are not built here. Those buttons link t
 | `src/lib/blend.ts` | Neighbor blending, default weights, reach limits |
 | `src/lib/state.svelte.ts` | Shared state, and how it is stored in the page address |
 | `src/lib/hexLayer.ts` | The WebGL hexagon layer |
+| `src/lib/overlays.ts` | Roads, boundaries and transit layers, with their sources and styling |
+| `scripts/basemap.mjs` | Merges UGRC's styles into `public/basemap/`, leaving room for the hexagons under the roads |
 | `src/lib/export.ts`, `public/export-worker.js` | File exports |
 | `src/components/` | Top bar, map, panels, Download page |
-| `src/methods/` | Methods pages, the worked examples and the column dictionary |
+| `src/methods/` | Methods pages, the worked examples, the code samples and the column dictionary |
 | `tests/parity.test.ts` | Checks against `_output/wfrc_se_2025_rtp23.gpkg` |
 
 ## Add a variable
@@ -53,9 +58,10 @@ The full files with the default weights are not built here. Those buttons link t
 
 If you change a weight or constant at the top of `index.R`, change it in `src/lib/blend.ts` too. The tests fail until the two agree.
 
-## Two choices to know about
+## Things to know
 
 - **Income and transit distance are shown for each hexagon alone.** The published `demographics_smoothed` counts neighbors without an income figure as zero dollars, which pulls values down beside empty land. The app does not repeat that.
+- **Transit distances run about 32% too long.** `index.R` measures them in the hexagons' Web Mercator projection, which stretches Utah. The app shows the published values and says so on the Methods pages.
 - **Address search uses OpenStreetMap's Nominatim service**, and only when someone asks for it. City names and hexagon IDs are matched in the browser.
 
 ## Publish

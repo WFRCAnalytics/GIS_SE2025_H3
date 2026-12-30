@@ -8,7 +8,9 @@
     "build": "svelte-check --fail-on-warnings && vite build",
     "check": "svelte-check --fail-on-warnings",
     "test": "node --test tests/",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check:python": "python scripts/check_python.py",
+    "basemap": "node scripts/basemap.mjs"
   },
   "dependencies": {
     "@fontsource-variable/overpass": "^6.0.1",

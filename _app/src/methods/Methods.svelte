@@ -8,9 +8,10 @@
   import { app } from '../lib/state.svelte';
   import { variable } from '../lib/variables';
   import { EXAMPLE, topics, type Topic } from './content';
+  import { PYTHON } from './python';
   import Picture from './Picture.svelte';
 
-  type Language = 'off' | 'r' | 'sql';
+  type Language = 'off' | 'r' | 'python' | 'sql';
   let language = $state<Language>('off');
   let article = $state<HTMLElement>();
 
@@ -58,6 +59,8 @@
     ['Centers', 'Wasatch Choice Vision', 'Destinations'],
     ['Schools, parks, health care, groceries, civic buildings', 'WFRC and the State of Utah', 'Destinations'],
     ['Transit schedules', 'UTA GTFS feed', 'Frequent transit'],
+    ['Transit lines, stops and riders', 'UTA, listed by UGRC', 'Map layers only'],
+    ['Basemap, county and city boundaries', 'UGRC', 'Map layers only'],
     ['Income and rent burden', 'Census ACS, 2019 to 2023', 'Income, income mix, rentals'],
     ['Housing inventory', 'WFRC Housing Unit Inventory', 'Rental attainability'],
   ];
@@ -86,6 +89,7 @@
             <div class="seg" role="group" aria-label="Show code">
               <button aria-pressed={shown === 'off'} onclick={() => (language = 'off')}>Off</button>
               <button aria-pressed={shown === 'r'} onclick={() => (language = 'r')}>R</button>
+              <button aria-pressed={shown === 'python'} onclick={() => (language = 'python')}>Python</button>
               {#if hasSql}<button aria-pressed={shown === 'sql'} onclick={() => (language = 'sql')}>DuckDB</button>{/if}
             </div>
           </div>
@@ -97,7 +101,7 @@
       {#if topic.steps}
         <ol class="steps">
           {#each topic.steps as s, k (s.title)}
-            {const code = $derived(shown === 'r' ? s.r : shown === 'sql' ? s.sql : undefined)}
+            {const code = $derived(shown === 'r' ? s.r : shown === 'sql' ? s.sql : shown === 'python' ? PYTHON[topic!.id]?.[k] : undefined)}
             <li class={{ coded: shown !== 'off' }}>
               <span class="number">{k + 1}</span>
               <div>
@@ -145,7 +149,7 @@
           <section><h2>Some values run low at the edge</h2><p>For density, streets and destinations, neighbors outside the map count as zero, and more so as you widen the reach. Ratios such as mix and income mix use only the neighbors that exist.</p></section>
           <section><h2>Six counties use coarser data</h2><p>Cities and towns in Box Elder, Cache, Morgan, Summit, Tooele and Wasatch counties are filled in from travel model zones, which are spread evenly within each zone.</p></section>
           <section><h2>Some places have no value</h2><p>Gray hexagons have nothing to measure, such as income where nobody lives. The housing inventory does not cover Cache County, so rental attainability is blank there.</p></section>
-          <section><h2>Distances are straight lines</h2><p>Freeways, rivers and rail lines can make the real trip much longer.</p></section>
+          <section><h2>Distances are straight lines</h2><p>Freeways, rivers and rail lines can make the real trip much longer. Published transit distances also run about 32% too long, because of the map projection they are measured in.</p></section>
         </div>
       {:else if topic.id === 'help'}
         <div class="columns">
@@ -154,7 +158,8 @@
           <section><h2>Select a hexagon</h2><p>You see its values, how it ranks, and which neighbors count toward them. Fainter neighbors count less.</p></section>
           <section><h2>Change the weights</h2><p>Choose “Adjust” to set how far a neighborhood reaches. The map updates as you drag, and “See what changed” compares it with the default.</p></section>
           <section><h2>Find places</h2><p>Set several conditions at once, then export the hexagons that meet them all.</p></section>
-          <section><h2>Share what you see</h2><p>The page address keeps your variable, weights, hexagon and view. “Copy link” copies it.</p></section>
+          <section><h2>Add map layers</h2><p>The layers button on the map switches roads, county lines, city limits, and transit lines and stops. Point at a route or stop to see its riders.</p></section>
+          <section><h2>Share what you see</h2><p>The page address keeps your variable, weights, hexagon, layers and view. “Copy link” copies it.</p></section>
         </div>
       {:else}
         <div class="rebuild">
