@@ -99,7 +99,7 @@
   /** Add our layers to a basemap that has just loaded, under its roads and labels. */
   function dress(m: MapLibreMap) {
     const road = m.getStyle().layers.find((l) => (l.metadata as { group?: string } | undefined)?.group === 'roads')?.id;
-    layer = new HexLayer();
+    layer = new HexLayer(app.dark);
     m.addLayer(layer, road);
     addOverlays(m, app.dark);
     m.addSource('outline', { type: 'geojson', data: EMPTY });

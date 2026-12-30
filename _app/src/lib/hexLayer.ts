@@ -19,23 +19,31 @@ interface Shapes {
 
 const VERTEX = `#version 300 es
 in vec2 a_position;
+in float a_edge;
 in float a_hexagon;
 uniform mat4 u_matrix;
 uniform sampler2D u_colors;
+out float v_edge;
 flat out vec4 v_color;
 void main() {
   int i = int(a_hexagon);
   v_color = texelFetch(u_colors, ivec2(i % ${TEXTURE_WIDTH}, i / ${TEXTURE_WIDTH}), 0);
+  v_edge = a_edge;
   gl_Position = u_matrix * vec4(a_position, 0.0, 1.0);
 }`;
 
 const FRAGMENT = `#version 300 es
 precision highp float;
+in float v_edge;
 flat in vec4 v_color;
+uniform float u_line;
+uniform float u_tone;
 out vec4 color;
 void main() {
-  // No outline: it would compete with the roads drawn above
-  color = vec4(v_color.rgb * v_color.a, v_color.a);
+  float pixels = (1.0 - v_edge) / max(fwidth(v_edge), 1e-6);
+  float line = u_line * (1.0 - smoothstep(0.3, 1.1, pixels));
+  float alpha = v_color.a;
+  color = vec4(mix(v_color.rgb, vec3(u_tone), line) * alpha, alpha);
 }`;
 
 function compile(gl: WebGL2RenderingContext) {
@@ -55,12 +63,17 @@ export class HexLayer implements CustomLayerInterface {
   readonly id = 'hexagons';
   readonly type = 'custom' as const;
   readonly renderingMode = '2d' as const;
+  private readonly dark: boolean;
   private map?: MapLibreMap;
   private gl?: WebGL2RenderingContext;
   private program?: WebGLProgram;
   private readonly shapes = new Map<LevelId, Shapes>();
   private pending?: { data: LevelData; colors: Uint8Array };
   private level?: LevelId;
+
+  constructor(dark: boolean) {
+    this.dark = dark;
+  }
 
   /** `colors` holds red, green, blue and opacity bytes for each hexagon. */
   paint(data: LevelData, colors: Uint8Array) {
@@ -103,7 +116,7 @@ export class HexLayer implements CustomLayerInterface {
       const rim = cellToBoundary(id).map(([a, b]) => point(a, b));
       rim.forEach((p, k) => {
         const next = rim[(k + 1) % rim.length];
-        vertices.push(...center, i, ...p, i, ...next, i);
+        vertices.push(...center, 0, i, ...p, 1, i, ...next, 1, i);
       });
     });
     const vao = gl.createVertexArray()!;
@@ -111,13 +124,13 @@ export class HexLayer implements CustomLayerInterface {
     const buffer = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
-    for (const [name, size, offset] of [['a_position', 2, 0], ['a_hexagon', 1, 8]] as const) {
+    for (const [name, size, offset] of [['a_position', 2, 0], ['a_edge', 1, 8], ['a_hexagon', 1, 12]] as const) {
       const at = gl.getAttribLocation(this.program!, name);
       gl.enableVertexAttribArray(at);
-      gl.vertexAttribPointer(at, size, gl.FLOAT, false, 12, offset);
+      gl.vertexAttribPointer(at, size, gl.FLOAT, false, 16, offset);
     }
     gl.bindVertexArray(null);
-    return { vao, buffers: [buffer], texture: gl.createTexture()!, height: Math.ceil(data.n / TEXTURE_WIDTH), vertices: vertices.length / 3, origin };
+    return { vao, buffers: [buffer], texture: gl.createTexture()!, height: Math.ceil(data.n / TEXTURE_WIDTH), vertices: vertices.length / 4, origin };
   }
 
   render(_: WebGLRenderingContext | WebGL2RenderingContext, input: CustomRenderMethodInput) {
@@ -146,11 +159,16 @@ export class HexLayer implements CustomLayerInterface {
     // Move the origin in 64-bit math, then hand the result to the GPU
     const m = Float64Array.from(input.defaultProjectionData.mainMatrix as ArrayLike<number>);
     for (let r = 0; r < 4; r++) m[12 + r] += m[r] * s.origin.x + m[4 + r] * s.origin.y;
+    const zoom = this.map!.getZoom() + (this.level === 'l8' ? 1.4 : 0);
     gl.useProgram(this.program!);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, s.texture);
     gl.uniform1i(gl.getUniformLocation(this.program!, 'u_colors'), 0);
     gl.uniformMatrix4fv(gl.getUniformLocation(this.program!, 'u_matrix'), false, new Float32Array(m));
+    // A faint edge in the hexagon's own color, shaded away from the roads: darker
+    // where roads are white, lighter where they are dark
+    gl.uniform1f(gl.getUniformLocation(this.program!, 'u_line'), Math.min(0.16, Math.max(0, (zoom - 10) * 0.08)));
+    gl.uniform1f(gl.getUniformLocation(this.program!, 'u_tone'), this.dark ? 1 : 0);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.disable(gl.DEPTH_TEST);
