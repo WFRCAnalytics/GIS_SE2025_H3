@@ -23,6 +23,11 @@ export interface Camera {
 }
 
 export const START: Camera = { lng: -111.93, lat: 40.66, zoom: 9.1 };
+/**
+ * The whole region, for the button under the zoom buttons. The few hexagons in the
+ * far west desert are left out of the box, so phones do not zoom out for them.
+ */
+export const REGION: Bounds = [-112.45, 39.88, -111.2, 42.01];
 /** Large hexagons give way to small ones from this zoom in. */
 export const SMALL_FROM_ZOOM = 10.5;
 

@@ -6,7 +6,7 @@
   import { untrack } from 'svelte';
   import { BEYOND, DEFAULT_WEIGHTS, ringOpacity } from '../lib/blend';
   import { HexLayer } from '../lib/hexLayer';
-  import { app, DEFAULT_OPACITY, SMALL_FROM_ZOOM } from '../lib/state.svelte';
+  import { app, DEFAULT_OPACITY, REGION, SMALL_FROM_ZOOM } from '../lib/state.svelte';
   import { CHANGE, NO_DATA, RAMP, classOf } from '../lib/variables';
   import { addOverlays, HOVER_LAYERS, OVERLAYS, showOverlay, showRoads } from '../lib/overlays';
   import LayersMenu from './LayersMenu.svelte';
@@ -132,6 +132,18 @@
     map = m;
     m.touchZoomRotate.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), 'top-right');
+    // Joins the zoom buttons, so it takes MapLibre's own button style
+    const whole = document.createElement('button');
+    whole.type = 'button';
+    whole.className = 'whole-region';
+    whole.title = 'Show the whole region';
+    whole.setAttribute('aria-label', whole.title);
+    whole.innerHTML = '<span class="maplibregl-ctrl-icon" aria-hidden="true"></span>';
+    whole.onclick = () => {
+      app.place = null;
+      app.flyTo = { bounds: REGION };
+    };
+    container!.querySelector('.maplibregl-ctrl-top-right .maplibregl-ctrl-group')!.append(whole);
     m.addControl(new ScaleControl({ unit: 'imperial' }), 'bottom-left');
     m.on('style.load', () => dress(m));
     m.on('zoom', () => (app.close = m.getZoom() >= SMALL_FROM_ZOOM));
