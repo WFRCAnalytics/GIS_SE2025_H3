@@ -48,7 +48,7 @@
         <div>{#each g.items as item (item.id)}<button aria-pressed={v.id === item.id} onclick={() => pick(item.id)}>{item.name}</button>{/each}</div>
       </div>
     {/each}
-    <p class="small muted">Counts of people, homes and jobs ignore neighbor weights.</p>
+    <p class="small muted">Counts of people, homes and jobs are not smoothed.</p>
   {:else}
     <div class="intro">
       <h1>{v.name}</h1>
@@ -78,15 +78,15 @@
       {#if v.blended}
         <div class="row weights">
           <div class="grow">
-            <h2>Neighbor weights</h2>
-            <span class="small muted">{app.custom ? 'Custom' : 'Default'}, {reach ? `reaching about ${reach.toFixed(1)} mile${reach >= 1.05 ? 's' : ''}` : 'this hexagon only'}</span>
+            <h2>Hexagon Smoothing</h2>
+            <span class="small muted">{app.custom ? 'Custom' : 'Default'}, {reach ? `reaching about ${reach.toFixed(1)} mile${reach >= 1.05 ? 's' : ''}` : 'no smoothing'}</span>
           </div>
           <button class="btn2" onclick={() => app.adjust()}>Adjust</button>
         </div>
         <WeightSummary weights={app.current} />
       {:else}
         <h2>Each hexagon on its own</h2>
-        <p class="small muted">{v.kind === 'count' ? 'This is a plain count' : 'This measure describes one spot'}, so neighbor weights do not change it.</p>
+        <p class="small muted">{v.kind === 'count' ? 'This is a plain count' : 'This measure describes one spot'}, so it is not smoothed.</p>
       {/if}
     </div>
     <div class="foot">
