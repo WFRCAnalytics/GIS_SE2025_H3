@@ -84,6 +84,14 @@ for (const [theme, urls] of Object.entries(THEMES)) {
     });
   const places = (l) => l.type === 'symbol' && l['source-layer'] === 'CitiesTownsLocations_VT';
 
+  // From zoom 12 to 14 most city names come from another layer, in oversized Arial
+  // Black. Give them the look of the city names at the zooms before.
+  const cities = labels.layers.filter((l) => l['source-layer'] === 'muni_pts' && l.type === 'symbol').map((l) => ({
+    ...l, id: `labels:${l.id}`, source: 'labels', metadata: { group: 'labels' },
+    layout: { ...l.layout, 'text-font': ['Yu Gothic Bold'], 'text-size': 17, 'text-letter-spacing': 0 },
+    paint: { 'text-color': ink, 'text-halo-color': halo, 'text-halo-width': 1.5 },
+  }));
+
   const source = (name, maxzoom) => ({
     type: 'vector',
     tiles: [`${TILES}/${name}/VectorTileServer/tile/{z}/{y}/{x}.pbf`],
@@ -105,6 +113,7 @@ for (const [theme, urls] of Object.entries(THEMES)) {
       ...take(base, 'base', 'labels', (l) => l.type === 'symbol' && waterAndParks.includes(l['source-layer'])),
       ...take(labels, 'labels', 'roads', (l) => l.type === 'symbol' && isRoad(l) && !l.id.includes('Minor Rds - 18k')),
       ...take(labels, 'labels', 'labels', places),
+      ...cities,
     ],
   };
   const folder = fileURLToPath(new URL('../public/basemap/', import.meta.url));

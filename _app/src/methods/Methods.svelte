@@ -159,7 +159,7 @@
           <section><h2>Select a hexagon</h2><p>You see its values, how it ranks, and which neighbors count toward them. Fainter neighbors count less.</p></section>
           <section><h2>Change the weights</h2><p>Choose “Adjust” to set how far a neighborhood reaches. The map updates as you drag, and “See what changed” compares it with the default.</p></section>
           <section><h2>Find places</h2><p>Set several conditions at once, then export the hexagons that meet them all.</p></section>
-          <section><h2>Add map layers</h2><p>The layers button on the map switches roads, county lines, city limits, and transit lines and stops. Point at a route or stop to see its riders.</p></section>
+          <section><h2>Add map layers</h2><p>The layers button on the map switches roads, county lines, city limits, and transit lines and stops. Point at a route or stop to see its riders. The slider there fades the hexagons to show the map beneath.</p></section>
           <section><h2>Share what you see</h2><p>The page address keeps your variable, weights, hexagon, layers and view. “Copy link” copies it.</p></section>
           <section><h2>Take the data with you</h2><p>The Download page has the full files, and can build one for a single city or county in six formats.</p></section>
         </div>

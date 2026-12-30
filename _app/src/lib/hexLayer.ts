@@ -7,6 +7,8 @@ import { MercatorCoordinate, type CustomLayerInterface, type CustomRenderMethodI
 import type { LevelData, LevelId } from './data.ts';
 
 const TEXTURE_WIDTH = 256;
+/** Milliseconds one hexagon size takes to dissolve into the other. */
+const FADE = 260;
 
 interface Shapes {
   vao: WebGLVertexArrayObject;
@@ -38,11 +40,16 @@ in float v_edge;
 flat in vec4 v_color;
 uniform float u_line;
 uniform float u_tone;
+uniform float u_opacity;
+uniform float u_shown;
+uniform bool u_leaving;
 out vec4 color;
 void main() {
   float pixels = (1.0 - v_edge) / max(fwidth(v_edge), 1e-6);
   float line = u_line * (1.0 - smoothstep(0.3, 1.1, pixels));
-  float alpha = v_color.a;
+  float full = min(1.0, v_color.a * u_opacity);
+  // While one size replaces the other, the two together stay as opaque as either
+  float alpha = u_leaving ? full * (1.0 - u_shown) / max(1.0 - full * u_shown, 1e-4) : full * u_shown;
   color = vec4(mix(v_color.rgb, vec3(u_tone), line) * alpha, alpha);
 }`;
 
@@ -70,6 +77,9 @@ export class HexLayer implements CustomLayerInterface {
   private readonly shapes = new Map<LevelId, Shapes>();
   private pending?: { data: LevelData; colors: Uint8Array };
   private level?: LevelId;
+  private leaving?: { level: LevelId; since: number };
+  private upcoming?: LevelData;
+  private opacity = 1;
 
   constructor(dark: boolean) {
     this.dark = dark;
@@ -78,6 +88,19 @@ export class HexLayer implements CustomLayerInterface {
   /** `colors` holds red, green, blue and opacity bytes for each hexagon. */
   paint(data: LevelData, colors: Uint8Array) {
     this.pending = { data, colors };
+    this.map?.triggerRepaint();
+  }
+
+  /** Multiplies the opacity of every hexagon. */
+  setOpacity(opacity: number) {
+    this.opacity = opacity;
+    this.map?.triggerRepaint();
+  }
+
+  /** Upload the shapes of the other size once the map rests, so that switching to it does not stutter. */
+  prepare(data: LevelData) {
+    if (this.shapes.has(data.id)) return;
+    this.upcoming = data;
     this.map?.triggerRepaint();
   }
 
@@ -151,15 +174,34 @@ export class HexLayer implements CustomLayerInterface {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (this.level && this.level !== data.id && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.leaving = { level: this.level, since: performance.now() };
+      }
       this.level = data.id;
       this.pending = undefined;
+    } else if (this.upcoming && !this.map!.isMoving()) {
+      if (!this.shapes.has(this.upcoming.id)) this.shapes.set(this.upcoming.id, this.build(this.upcoming));
+      this.upcoming = undefined;
     }
-    const s = this.level && this.shapes.get(this.level);
-    if (!s) return;
+    if (!this.level) return;
+    const t = this.leaving ? Math.min(1, (performance.now() - this.leaving.since) / FADE) : 1;
+    if (this.leaving && t < 1) {
+      this.draw(this.leaving.level, t, true, input);
+      this.map!.triggerRepaint();
+    } else {
+      this.leaving = undefined;
+    }
+    this.draw(this.level, t, false, input);
+  }
+
+  /** `shown` is how far the size that is arriving has come, from 0 to 1. */
+  private draw(level: LevelId, shown: number, leaving: boolean, input: CustomRenderMethodInput) {
+    const gl = this.gl!;
+    const s = this.shapes.get(level)!;
     // Move the origin in 64-bit math, then hand the result to the GPU
     const m = Float64Array.from(input.defaultProjectionData.mainMatrix as ArrayLike<number>);
     for (let r = 0; r < 4; r++) m[12 + r] += m[r] * s.origin.x + m[4 + r] * s.origin.y;
-    const zoom = this.map!.getZoom() + (this.level === 'l8' ? 1.4 : 0);
+    const zoom = this.map!.getZoom() + (level === 'l8' ? 1.4 : 0);
     gl.useProgram(this.program!);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, s.texture);
@@ -169,6 +211,9 @@ export class HexLayer implements CustomLayerInterface {
     // where roads are white, lighter where they are dark
     gl.uniform1f(gl.getUniformLocation(this.program!, 'u_line'), Math.min(0.16, Math.max(0, (zoom - 10) * 0.08)));
     gl.uniform1f(gl.getUniformLocation(this.program!, 'u_tone'), this.dark ? 1 : 0);
+    gl.uniform1f(gl.getUniformLocation(this.program!, 'u_opacity'), this.opacity);
+    gl.uniform1f(gl.getUniformLocation(this.program!, 'u_shown'), shown);
+    gl.uniform1i(gl.getUniformLocation(this.program!, 'u_leaving'), leaving ? 1 : 0);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.disable(gl.DEPTH_TEST);

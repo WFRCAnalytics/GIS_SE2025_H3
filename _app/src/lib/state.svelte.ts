@@ -1,7 +1,7 @@
 // Everything the screens share. What a visitor chooses is also kept in the page
 // address, so any view can be bookmarked or sent to someone else.
 
-import { getResolution, isValidCell } from 'h3-js';
+import { cellToCenterChild, cellToParent, getResolution, isValidCell } from 'h3-js';
 import { Blender, DEFAULT_WEIGHTS, MAX_RINGS, sameWeights } from './blend.ts';
 import { loadLevel, type LevelId } from './data.ts';
 import { DEFAULT_OVERLAYS, OVERLAYS, type OverlayId } from './overlays.ts';
@@ -25,6 +25,9 @@ export const START: Camera = { lng: -111.93, lat: 40.66, zoom: 9.1 };
 /** Large hexagons give way to small ones from this zoom in. */
 export const SMALL_FROM_ZOOM = 10.5;
 
+/** Opacity of the hexagons, from 0 to 1. */
+export const DEFAULT_OPACITY = 0.85;
+
 const START_CONDITIONS: Condition[] = [
   { id: 'density', atLeast: true, value: 5000 },
   { id: 'mix', atLeast: true, value: 0.4 },
@@ -44,8 +47,12 @@ class AppState {
   variableId = $state('density');
   size = $state<Size>('auto');
   camera = $state<Camera>({ ...START });
+  /** Whether the map is close enough for small hexagons. Unlike the camera, this follows the map as it moves. */
+  close = $state(START.zoom >= SMALL_FROM_ZOOM);
+  opacity = $state(DEFAULT_OPACITY);
   weights = $state<Record<LevelId, number[]>>({ l9: [...DEFAULT_WEIGHTS.l9], l8: [...DEFAULT_WEIGHTS.l8] });
-  hexagon = $state<string | null>(null);
+  /** The hexagon that was chosen, in the size it was chosen in. */
+  picked = $state<string | null>(null);
   /** Name to show for a hexagon that was reached through search. */
   hexagonLabel = $state<string | null>(null);
   /** Values picked by dragging across the chart. */
@@ -60,13 +67,22 @@ class AppState {
   variable = $derived<Variable>(variable(this.variableId));
 
   level = $derived.by<LevelId>(() => {
-    if (this.panel === 'hexagon' && this.hexagon) return getResolution(this.hexagon) === 9 ? 'l9' : 'l8';
+    const fit = this.close ? 'l9' : 'l8';
+    if (this.panel === 'hexagon' && this.picked) {
+      const own = getResolution(this.picked) === 9 ? 'l9' : 'l8';
+      if (this.size !== 'auto' || this.isCustom('l9') || this.isCustom('l8')) return own;
+      return this.levels[fit]?.data.index.has(sized(this.picked, fit)) ? fit : own;
+    }
     if (this.size !== 'auto') return this.size === 'small' ? 'l9' : 'l8';
     // Zooming must not silently swap one set of weights for another, so Auto
     // stays on small hexagons while weights are being set or are custom.
     if (this.panel === 'weights' || this.panel === 'changed' || this.panel === 'find' || this.isCustom('l9')) return 'l9';
-    return this.camera.zoom >= SMALL_FROM_ZOOM ? 'l9' : 'l8';
+    return fit;
   });
+  /** The chosen hexagon in the size on the map: the large one around it, or the small one at its center. */
+  hexagon = $derived(this.picked && sized(this.picked, this.level));
+  /** Auto would show large hexagons here, but custom weights belong to the small ones. */
+  held = $derived(this.size === 'auto' && !this.close && this.isCustom('l9'));
   blender = $derived(this.levels[this.level]!);
   current = $derived(this.weights[this.level]);
   custom = $derived(this.isCustom(this.level));
@@ -103,7 +119,7 @@ class AppState {
       const base = import.meta.env.BASE_URL;
       const [l8, l9] = await Promise.all([loadLevel('l8', base), loadLevel('l9', base)]);
       this.levels = { l8: new Blender(l8), l9: new Blender(l9) };
-      if (this.hexagon && !l8.index.has(this.hexagon) && !l9.index.has(this.hexagon)) this.closeHexagon();
+      if (this.picked && !l8.index.has(this.picked) && !l9.index.has(this.picked)) this.closeHexagon();
       this.status = 'ready';
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
@@ -117,14 +133,14 @@ class AppState {
   }
 
   openHexagon(id: string, label: string | null = null) {
-    this.hexagon = id;
+    this.picked = id;
     this.hexagonLabel = label;
     this.panel = 'hexagon';
     this.page = 'map';
   }
 
   closeHexagon() {
-    this.hexagon = null;
+    this.picked = null;
     this.hexagonLabel = null;
     if (this.panel === 'hexagon') this.panel = 'explore';
   }
@@ -146,7 +162,8 @@ class AppState {
     if (this.size !== 'auto') q.set('size', this.size);
     if (this.isCustom('l9')) q.set('small', this.weights.l9.map((w) => +(w * 100).toFixed(2)).join('-'));
     if (this.isCustom('l8')) q.set('large', this.weights.l8.map((w) => +(w * 100).toFixed(2)).join('-'));
-    if (this.hexagon && this.panel === 'hexagon') q.set('hex', this.hexagon);
+    if (this.picked && this.panel === 'hexagon') q.set('hex', this.picked);
+    if (this.opacity !== DEFAULT_OPACITY) q.set('opacity', String(Math.round(this.opacity * 100)));
     if (this.range) q.set('range', this.range.join('_'));
     if (this.panel === 'find') q.set('find', this.conditions.map((c) => `${c.id}.${c.atLeast ? 'min' : 'max'}.${c.value}`).join(','));
     if (OVERLAYS.some((o) => this.overlays[o.id] !== DEFAULT_OVERLAYS[o.id])) q.set('layers', OVERLAYS.filter((o) => this.overlays[o.id]).map((o) => o.id).join(','));
@@ -173,10 +190,12 @@ class AppState {
     this.size = size === 'large' || size === 'small' ? size : 'auto';
     this.weights = { l9: readWeights(q.get('small'), 'l9'), l8: readWeights(q.get('large'), 'l8') };
     const hexagon = q.get('hex');
-    this.hexagon = hexagon && isValidCell(hexagon) && [8, 9].includes(getResolution(hexagon)) ? hexagon : null;
+    this.picked = hexagon && isValidCell(hexagon) && [8, 9].includes(getResolution(hexagon)) ? hexagon : null;
     this.hexagonLabel = null;
     const panel = q.get('panel') as Panel;
-    this.panel = PANELS.includes(panel) && (panel !== 'hexagon' || this.hexagon) ? panel : 'explore';
+    this.panel = PANELS.includes(panel) && (panel !== 'hexagon' || this.picked) ? panel : 'explore';
+    const opacity = Number(q.get('opacity') ?? NaN) / 100;
+    this.opacity = opacity >= 0 && opacity <= 1 ? opacity : DEFAULT_OPACITY;
     const range = q.get('range')?.split('_').map(Number);
     this.range = range?.length === 2 && range.every(Number.isFinite) ? [range[0], range[1]] : null;
     const find = q.get('find');
@@ -190,9 +209,15 @@ class AppState {
     const layers = q.get('layers')?.split(',');
     for (const o of OVERLAYS) this.overlays[o.id] = layers ? layers.includes(o.id) : DEFAULT_OVERLAYS[o.id];
     const at = q.get('at')?.split(',').map(Number);
-    if (at?.length === 3 && at.every(Number.isFinite)) this.camera = { lng: at[0], lat: at[1], zoom: at[2] };
+    if (at?.length === 3 && at.every(Number.isFinite)) {
+      this.camera = { lng: at[0], lat: at[1], zoom: at[2] };
+      this.close = at[2] >= SMALL_FROM_ZOOM;
+    }
   }
 }
+
+const sized = (id: string, level: LevelId) =>
+  level === 'l8' ? cellToParent(id, 8) : getResolution(id) === 9 ? id : cellToCenterChild(id, 9);
 
 function readWeights(text: string | null, level: LevelId): number[] {
   const w = text?.split('-').map(Number) ?? [];

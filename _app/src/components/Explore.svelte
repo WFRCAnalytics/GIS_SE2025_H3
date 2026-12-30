@@ -87,6 +87,7 @@
         {#each sizes as [id, name] (id)}<button aria-pressed={app.size === id} onclick={() => (app.size = id)}>{name}</button>{/each}
       </div>
     </div>
+    {#if app.held}<p class="small muted held">Auto stays on small while your own weights are in use.</p>{/if}
   {/if}
 </div>
 
@@ -108,6 +109,7 @@
   .note { margin-top: 8px; }
   .weights { margin-bottom: 8px; line-height: 1.3; }
   .size { margin-top: auto; }
+  .held { margin-top: -6px; }
   .btn2 { min-height: 38px; }
   @media (max-width: 760px) { .group button { min-height: 40px; } }
 </style>

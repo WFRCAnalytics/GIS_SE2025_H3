@@ -6,7 +6,7 @@
   import { untrack } from 'svelte';
   import { DEFAULT_WEIGHTS } from '../lib/blend';
   import { HexLayer } from '../lib/hexLayer';
-  import { app } from '../lib/state.svelte';
+  import { app, DEFAULT_OPACITY, SMALL_FROM_ZOOM } from '../lib/state.svelte';
   import { CHANGE, NO_DATA, RAMP, classOf } from '../lib/variables';
   import { mapImage } from '../lib/print.svelte';
   import { addOverlays, HOVER_LAYERS, OVERLAYS, showOverlay, showRoads } from '../lib/overlays';
@@ -69,7 +69,7 @@
       const known = !Number.isNaN(v);
       const k = known ? classOf(v, scale.breaks) : 0;
       const inRange = !range || (v >= range[0] && (v < range[1] || range[1] >= scale.hi));
-      put(i, known ? ramp[variable.reversed ? 6 - k : k] : none, inRange ? (known ? 0.84 : 0.5) : 0.1);
+      put(i, known ? ramp[variable.reversed ? 6 - k : k] : none, inRange ? (known ? DEFAULT_OPACITY : 0.5) : 0.1);
     }
     if (rings || (app.panel === 'hexagon' && app.hexagon && variable.blended)) {
       for (let i = 0; i < data.n; i++) out[i * 4 + 3] = 0.2 * 255;
@@ -136,6 +136,7 @@
     m.touchZoomRotate.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     m.on('style.load', () => dress(m));
+    m.on('zoom', () => (app.close = m.getZoom() >= SMALL_FROM_ZOOM));
     m.on('moveend', () => {
       const { lng, lat } = m.getCenter();
       app.camera = { lng, lat, zoom: m.getZoom() };
@@ -192,6 +193,12 @@
   });
   $effect(() => {
     if (styled && colors) layer?.paint(colors.data, colors.out);
+  });
+  $effect(() => {
+    if (styled) layer?.setOpacity(app.opacity / DEFAULT_OPACITY);
+  });
+  $effect(() => {
+    if (styled && app.status === 'ready') layer?.prepare(app.levels[app.level === 'l9' ? 'l8' : 'l9']!.data);
   });
   $effect(() => {
     if (styled) (map?.getSource('outline') as GeoJSONSource | undefined)?.setData(outlines);
