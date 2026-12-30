@@ -19,6 +19,7 @@
     "fflate": "^0.8.4",
     "gdal3.js": "^2.8.1",
     "h3-js": "^4.5.0",
+    "highlight.js": "^11.13.0",
     "hyparquet-writer": "^0.18.12",
     "maplibre-gl": "^6.23.1"
   },

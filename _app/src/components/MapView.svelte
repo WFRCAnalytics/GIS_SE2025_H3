@@ -148,12 +148,12 @@
     };
     /** The stop or routes under the pointer, which matter more than the hexagon behind them. */
     const transitUnder = (x: number, y: number) => {
-      const on = HOVER_LAYERS.filter((id) => (id.startsWith('st') ? app.overlays.stops : app.overlays.lines) && m.getLayer(id));
+      const on = HOVER_LAYERS.filter((id) => (/^(st|commuter)/.test(id) ? app.overlays.stops : app.overlays.lines) && m.getLayer(id));
       if (!on.length || !styled) return null;
       const found = m.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers: on }).map((f) => f.properties);
       const riders = (n: unknown) => (typeof n === 'number' ? `${n.toLocaleString('en-US')} riders on an average weekday` : '');
-      const stop = found.find((p) => 'station' in p);
-      if (stop) return { x, y, title: stop.title, rows: [stop.routes && `${stop.routes.includes(',') ? 'Routes' : 'Route'} ${stop.routes}`, typeof stop.riders === 'number' && `${stop.riders.toLocaleString('en-US')} board on an average weekday`].filter(Boolean) as string[] };
+      const stop = found.find((p) => 'kind' in p);
+      if (stop) return { x, y, title: stop.title, rows: [stop.kind !== 'stop' ? stop.routes : stop.routes && `${stop.routes.includes(',') ? 'Routes' : 'Route'} ${stop.routes}`, typeof stop.riders === 'number' && `${stop.riders.toLocaleString('en-US')} board on an average weekday`].filter(Boolean) as string[] };
       const routes = [...new Map(found.map((p) => [p.title as string, p])).values()];
       if (!routes.length) return null;
       if (routes.length === 1) return { x, y, title: routes[0].title, rows: [routes[0].detail, riders(routes[0].riders)].filter(Boolean) };

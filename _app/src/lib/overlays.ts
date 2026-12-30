@@ -89,25 +89,32 @@ async function loadLines(): Promise<Collection> {
   return data;
 }
 
+/** FrontRunner, then TRAX, streetcar and bus rapid transit, then every other stop. */
+type StopKind = 'commuter' | 'station' | 'stop';
+
 async function loadStops(): Promise<Collection> {
   const data = await query(`${UTA}/UTA_Stops_and_Most_Recent_Ridership`, 'stopname,mode,route,avgboard', { orderByFields: 'objectid' });
-  const stations: Feature<Point, { station: boolean; rail: boolean; title: string; routes: string; riders: number | null; n: number }>[] = [];
+  const stations: Feature<Point, { kind: StopKind; named: boolean; title: string; routes: string; riders: number | null; n: number }>[] = [];
   const stops: Collection['features'] = [];
   for (const f of data.features) {
     if (f.geometry?.type !== 'Point') continue;
     const p = f.properties as { stopname: string | null; mode: string | null; route: string | null; avgboard: number | null };
+    // Where crews change over, not a place to board
+    if (/relief point/i.test(p.stopname ?? '')) continue;
     const mode = p.mode ?? '';
+    const kind: StopKind = /FrontRunner/.test(mode) ? 'commuter' : /TRAX|BRT/.test(mode) ? 'station' : 'stop';
     const [x, y] = f.geometry.coordinates;
     const plain = (p.stopname ?? 'Stop').replace(/ station$/i, '');
     // A few names arrive in capitals
     const title = plain === plain.toUpperCase() ? titleCase(plain) : plain;
-    const made = { station: /TRAX|FrontRunner|BRT/.test(mode), rail: /TRAX|FrontRunner/.test(mode), title, routes: p.route ?? '', riders: p.avgboard, n: 1 };
-    if (!made.station) {
+    const made = { kind, named: true, title, routes: p.route ?? '', riders: p.avgboard, n: 1 };
+    if (kind === 'stop') {
       stops.push({ type: 'Feature', geometry: f.geometry, properties: made });
       continue;
     }
-    // Each platform is its own record. Merge those of one station into one dot.
-    const same = stations.find((s) => s.properties.title === title && Math.abs(s.geometry.coordinates[0] - x) < 0.005 && Math.abs(s.geometry.coordinates[1] - y) < 0.005);
+    // Each platform is its own record. Merge those of one station into one dot, but
+    // keep FrontRunner and TRAX apart so that each dot stays on its own line.
+    const same = stations.find((s) => s.properties.kind === kind && s.properties.title === title && Math.abs(s.geometry.coordinates[0] - x) < 0.005 && Math.abs(s.geometry.coordinates[1] - y) < 0.005);
     if (!same) {
       stations.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [x, y] }, properties: made });
       continue;
@@ -116,10 +123,12 @@ async function loadStops(): Promise<Collection> {
     const c = same.geometry.coordinates;
     same.geometry.coordinates = [(c[0] * q.n + x) / (q.n + 1), (c[1] * q.n + y) / (q.n + 1)];
     q.n++;
-    q.rail ||= made.rail;
     q.routes = [...new Set([...q.routes.split(', '), ...made.routes.split(', ')])].filter(Boolean).join(', ');
     if (made.riders !== null) q.riders = (q.riders ?? 0) + made.riders;
   }
+  // Where both share a name, the FrontRunner dot carries the label
+  const commuter = new Set(stations.filter((s) => s.properties.kind === 'commuter').map((s) => s.properties.title));
+  for (const s of stations) s.properties.named = s.properties.kind === 'commuter' || !commuter.has(s.properties.title);
   return { type: 'FeatureCollection', features: [...stops, ...stations] };
 }
 
@@ -172,13 +181,16 @@ const LAYERS: Record<Exclude<OverlayId, 'roads'>, string[]> = {
   counties: ['counties-back', 'counties'],
   cities: ['cities-back', 'cities'],
   lines: ['bus-back', 'bus', 'rail-back', 'rail', 'badges'],
-  stops: ['stops', 'stations', 'station-names'],
+  stops: ['stops', 'stations', 'commuter-back', 'commuter', 'station-names', 'commuter-names'],
 };
-export const HOVER_LAYERS = ['stations', 'stops', 'rail', 'bus'];
+export const HOVER_LAYERS = ['commuter', 'stations', 'stops', 'rail', 'bus'];
 
 /** Add every overlay, hidden and empty, to a style that has just loaded. */
 export function addOverlays(m: MapLibreMap, dark: boolean) {
   const firstLabel = m.getStyle().layers.find((l) => l.type === 'symbol')?.id;
+  // City names stay above everything here. The map also places the top layer's text
+  // first, so badges and station names give way to them.
+  const firstPlace = m.getStyle().layers.find((l) => l.id.includes('/CitiesTownsLocations'))?.id;
   const ink = dark ? '#e8eff1' : '#14232e';
   const edge = dark ? '#0a1f28' : '#ffffff';
   for (const id of ['counties', 'cities', 'lines', 'stops']) {
@@ -207,14 +219,14 @@ export function addOverlays(m: MapLibreMap, dark: boolean) {
     m.addLayer({ id, ...shared, layout, paint: { 'line-color': color, 'line-width': width(0), 'line-offset': offset } }, firstLabel);
   }
 
-  const dot = (id: string, station: boolean, radius: ExpressionSpecification, stroke: ExpressionSpecification) =>
+  const dot = (id: string, kind: StopKind, minzoom: number, radius: ExpressionSpecification, stroke: ExpressionSpecification, ring = '#14232e', onTop = false) =>
     m.addLayer({
-      id, type: 'circle', source: 'stops', minzoom: station ? 8.5 : 13, layout: hidden,
-      filter: ['==', ['get', 'station'], station],
-      paint: { 'circle-radius': radius, 'circle-color': '#ffffff', 'circle-stroke-color': '#14232e', 'circle-stroke-width': stroke },
-    }, firstLabel);
-  dot('stops', false, byZoom([[13, 2], [16, 5]]), byZoom([[13, 1], [16, 2]]));
-  dot('stations', true, byZoom([[8.5, 1.6], [11, 3.2], [13, 5.5], [16, 9]]), byZoom([[8.5, 1], [13, 2.2], [16, 3]]));
+      id, type: 'circle', source: 'stops', minzoom, layout: hidden,
+      filter: ['==', ['get', 'kind'], kind],
+      paint: { 'circle-radius': radius, 'circle-color': '#ffffff', 'circle-stroke-color': ring, 'circle-stroke-width': stroke },
+    }, onTop ? firstPlace : firstLabel);
+  dot('stops', 'stop', 13, byZoom([[13, 2], [16, 5]]), byZoom([[13, 1], [16, 2]]));
+  dot('stations', 'station', 9.5, byZoom([[8.5, 1.6], [11, 3.2], [13, 5.5], [16, 9]]), byZoom([[8.5, 1], [13, 2.2], [16, 3]]));
 
   m.addLayer({
     id: 'badges', type: 'symbol', source: 'lines',
@@ -225,12 +237,22 @@ export function addOverlays(m: MapLibreMap, dark: boolean) {
       'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport', 'icon-padding': 6,
       'symbol-sort-key': ['-', 0, ['get', 'order']],
     },
-  });
+  }, firstPlace);
+  // FrontRunner stations are the largest: a ring in the line's color, lifted off the line by an edge.
+  // They come after the badges, so that no badge covers one.
+  const violet = dark ? KINDS.FrontRunner.dark : KINDS.FrontRunner.light;
+  dot('commuter-back', 'commuter', 7, byZoom([[7, 3], [10, 6.4], [13, 10], [16, 14.5]]), byZoom([[7, 1], [13, 2]]), edge, true);
+  dot('commuter', 'commuter', 7, byZoom([[7, 1.6], [10, 3.4], [13, 5.8], [16, 8.5]]), byZoom([[7, 1.4], [10, 3], [13, 4.2], [16, 6]]), violet, true);
   m.addLayer({
-    id: 'station-names', type: 'symbol', source: 'stops', minzoom: 12.5, filter: ['get', 'station'],
+    id: 'station-names', type: 'symbol', source: 'stops', minzoom: 12.5, filter: ['all', ['==', ['get', 'kind'], 'station'], ['get', 'named']],
     layout: { ...hidden, 'text-field': ['get', 'title'], 'text-font': ['Segoe UI Semibold'], 'text-size': 12.5, 'text-anchor': 'left', 'text-justify': 'left', 'text-offset': [0.95, 0], 'text-max-width': 9, 'text-optional': true },
     paint: { 'text-color': ink, 'text-halo-color': edge, 'text-halo-width': 1.8 },
-  });
+  }, firstPlace);
+  m.addLayer({
+    id: 'commuter-names', type: 'symbol', source: 'stops', minzoom: 10, filter: ['==', ['get', 'kind'], 'commuter'],
+    layout: { ...hidden, 'text-field': ['get', 'title'], 'text-font': ['Segoe UI Semibold'], 'text-size': byZoom([[10, 12], [14, 15]]), 'text-anchor': 'left', 'text-justify': 'left', 'text-offset': [1.15, 0], 'text-max-width': 9, 'text-optional': true },
+    paint: { 'text-color': ink, 'text-halo-color': edge, 'text-halo-width': 2 },
+  }, firstPlace);
 }
 
 export function showRoads(m: MapLibreMap, on: boolean) {

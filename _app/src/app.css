@@ -10,6 +10,7 @@
   --muted: #56656e;
   --line: #dbe2e1;
   --line-strong: #c5d0ce;
+  --scroll: #a9b8bb;
   --field: #f1f5f4;
   --field-2: #e7edec;
   --accent: #1e5b8a;
@@ -37,6 +38,7 @@
   --muted: #a0b1b8;
   --line: #2a424d;
   --line-strong: #3d5763;
+  --scroll: #56717d;
   --field: #1b333e;
   --field-2: #0d1d25;
   --accent: #8dc0e6;
@@ -53,6 +55,8 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* One scrollbar style everywhere. Dark surfaces set their own --scroll. */
+* { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
 html, body { height: 100%; margin: 0; overflow-x: clip; }
 body {
   background: var(--frame);

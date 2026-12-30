@@ -100,7 +100,7 @@
   main { flex: 1; min-height: 0; position: relative; background: var(--sheet); border-radius: 22px 22px 0 0; overflow: hidden; }
   .map-page { position: absolute; inset: 0; display: flex; }
   .away { visibility: hidden; }
-  .side { width: 380px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); scrollbar-width: thin; }
+  .side { width: 380px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); }
   .loading { padding: 24px 20px; }
   .notice { max-width: 460px; margin: 18vh auto; padding: 0 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
   @media (max-width: 760px) {

@@ -7,6 +7,7 @@
   import type { LevelId } from '../lib/data';
   import CodeBlock from './CodeBlock.svelte';
   import GitHub from './GitHub.svelte';
+  import LanguageIcon from './LanguageIcon.svelte';
   import { DICTIONARY } from '../methods/dictionary';
 
   const files = [
@@ -139,9 +140,9 @@
       </div>
       <div class="read">
         <div class="row"><h2 class="grow">Read it without downloading</h2>
-          <div class="seg" role="group" aria-label="Language"><button aria-pressed={language === 'r'} onclick={() => (language = 'r')}>R</button><button aria-pressed={language === 'python'} onclick={() => (language = 'python')}>Python</button></div>
+          <div class="seg" role="group" aria-label="Language"><button aria-pressed={language === 'r'} aria-label="R" title="R" onclick={() => (language = 'r')}><LanguageIcon id="r" /></button><button aria-pressed={language === 'python'} aria-label="Python" title="Python" onclick={() => (language = 'python')}><LanguageIcon id="python" /></button></div>
         </div>
-        <CodeBlock {code} />
+        <CodeBlock {code} {language} />
       </div>
     </div>
   </section>
@@ -149,7 +150,7 @@
 
 <style>
   .page { position: absolute; inset: 0; display: flex; background: var(--sheet); overflow: hidden; }
-  .files { width: 380px; flex: none; overflow-y: auto; padding: 20px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; }
+  .files { width: 380px; flex: none; overflow-y: auto; padding: 20px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
   .files .link-btn { align-self: flex-start; }
   .buttons { margin-top: 10px; }
   form { display: flex; flex-direction: column; gap: 10px; }

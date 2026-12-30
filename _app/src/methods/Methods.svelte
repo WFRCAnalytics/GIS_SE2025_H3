@@ -2,6 +2,7 @@
   import { ArrowLeft } from '@lucide/svelte';
   import CodeBlock from '../components/CodeBlock.svelte';
   import GitHub from '../components/GitHub.svelte';
+  import LanguageIcon from '../components/LanguageIcon.svelte';
   import Rings from '../components/Rings.svelte';
   import { DEFAULT_WEIGHTS, HEX_AREA, RING_MILES } from '../lib/blend';
   import { filePage, REPO } from '../lib/links';
@@ -88,9 +89,9 @@
           <div class="row show"><strong class="small">Show code</strong>
             <div class="seg" role="group" aria-label="Show code">
               <button aria-pressed={shown === 'off'} onclick={() => (language = 'off')}>Off</button>
-              <button aria-pressed={shown === 'r'} onclick={() => (language = 'r')}>R</button>
-              <button aria-pressed={shown === 'python'} onclick={() => (language = 'python')}>Python</button>
-              {#if hasSql}<button aria-pressed={shown === 'sql'} onclick={() => (language = 'sql')}>DuckDB</button>{/if}
+              <button aria-pressed={shown === 'r'} aria-label="R" title="R" onclick={() => (language = 'r')}><LanguageIcon id="r" /></button>
+              <button aria-pressed={shown === 'python'} aria-label="Python" title="Python" onclick={() => (language = 'python')}><LanguageIcon id="python" /></button>
+              {#if hasSql}<button aria-pressed={shown === 'sql'} aria-label="DuckDB" title="DuckDB" onclick={() => (language = 'sql')}><LanguageIcon id="sql" /></button>{/if}
             </div>
           </div>
         {:else if topic.id === 'start'}
@@ -119,7 +120,7 @@
                 {/if}
                 {#if s.sum}<p class="sum">{s.sum[0]} = <strong>{s.sum[1]}</strong></p>{/if}
               </div>
-              {#if code}<CodeBlock {code} />{/if}
+              {#if code && shown !== 'off'}<CodeBlock {code} language={shown} />{/if}
             </li>
           {/each}
         </ol>
@@ -166,9 +167,9 @@
         <div class="rebuild">
           <section>
             <h2>Run it in three steps</h2><p class="muted small">You need Git and R 4.6. Package versions are locked for you.</p>
-            <h3>1. Get the code and saved inputs</h3><CodeBlock code="git clone {REPO}" />
-            <h3>2. Open the project in R and install the same packages</h3><CodeBlock code="renv::restore()" />
-            <h3>3. Run the script</h3><CodeBlock code={'source("index.R")'} />
+            <h3>1. Get the code and saved inputs</h3><CodeBlock code="git clone {REPO}" language="bash" />
+            <h3>2. Open the project in R and install the same packages</h3><CodeBlock code="renv::restore()" language="r" />
+            <h3>3. Run the script</h3><CodeBlock code={'source("index.R")'} language="r" />
             <p class="small muted">Source downloads are saved in the repository. You only need a free Census key to refresh the Census tables.</p>
             <h2>Change an assumption</h2><p>Ring weights, the 1.8 jobs per household, center scores and income groups all sit at the top of the script.</p>
             <div class="row links"><a class="btn2" href={filePage('index.R')} target="_blank" rel="noopener"><GitHub />See the script</a><a class="btn2" href={filePage('D_VARIABLE_CALCULATIONS.md')} target="_blank" rel="noopener">Technical reference</a></div>

@@ -1,9 +1,13 @@
 <script lang="ts">
+  import logo from '../assets/wfrc-white.png';
   import { BookOpen, CircleQuestionMark, Download, Moon, Sun } from '@lucide/svelte';
   import { app } from '../lib/state.svelte';
   import { REPO } from '../lib/links';
   import GitHub from './GitHub.svelte';
   import Search from './Search.svelte';
+
+  // Shown until the published numbers have been checked
+  const IS_DRAFT = true;
 
   function toggleTheme() {
     app.dark = !app.dark;
@@ -13,8 +17,9 @@
 
 <header>
   <a class="brand" href="#map" onclick={(e) => { e.preventDefault(); app.page = 'map'; }}>
-    <span class="wfrc">WFRC</span><span class="name">Urban Form Explorer</span>
+    <img src={logo} alt="WFRC" width="58" height="28" /><span class="name">Urban Form Explorer</span>
   </a>
+  {#if IS_DRAFT}<span class="draft" title="Not every number has been checked yet">Draft</span>{/if}
   <Search />
   <nav aria-label="Pages">
     <a class="link" href="#methods/start" aria-current={app.page === 'methods' ? 'page' : undefined}><BookOpen size={18} />Methods</a>
@@ -33,7 +38,8 @@
 <style>
   header { height: 64px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 16px 0 18px; color: #fff; --accent: #fff; }
   .brand { display: flex; align-items: center; color: #fff; text-decoration: none; font-weight: 800; white-space: nowrap; }
-  .wfrc { font-size: 21px; letter-spacing: -0.01em; }
+  .brand img { display: block; }
+  .draft { flex: none; margin-left: -4px; padding: 4px 9px; border-radius: 99px; background: #febc46; color: #1a1a1a; font-size: 13px; font-weight: 600; line-height: 1; }
   .name { font-size: 18px; margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--frame-line); }
   nav, .tools { display: flex; align-items: center; gap: 8px; }
   .link, .download { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; border-radius: 10px; padding: 0 14px; text-decoration: none; }
@@ -50,7 +56,8 @@
   @media (max-width: 760px) {
     header { height: 56px; padding: 0 8px 0 16px; gap: 6px; }
     nav { display: none; }
-    .wfrc { font-size: 18px; }
+    .brand img { width: 50px; height: 24px; }
+    .draft { margin-left: 2px; padding: 3px 7px; font-size: 12px; }
     .name { font-size: 15px; border: 0; margin-left: 8px; padding: 0; }
   }
 </style>
