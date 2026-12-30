@@ -29,6 +29,8 @@ export interface Variable {
   reversed?: boolean;
   /** Follows the percentile, as in "Denser than 99%". */
   better?: string;
+  /** Variables this one averages, shown beside its value. */
+  parts?: string[];
   format: (v: number) => string;
   scale: (level: LevelId, blender: Blender) => Scale;
   compute: (b: Blender, w: Weights) => ArrayLike<number>;
@@ -91,8 +93,8 @@ const part = (key: string, short: string, name: string, about: string): Variable
 
 export const VARIABLES: Variable[] = [
   {
-    id: 'density', field: 'density_smoothed', short: 'density', name: 'Density',
-    about: 'Homes plus jobs per square mile, including the neighbors around each hexagon.',
+    id: 'density', field: 'density_smoothed', short: 'density', name: 'Activity density',
+    about: 'Homes and jobs per square mile, with neighbors. 1.8 jobs count as one home.',
     unit: 'per square mile', kind: 'measure', blended: true, better: 'Denser than',
     format: whole, scale: fixed(0, 15000, 15, [1000, 2000, 3000, 5000, 8000, 12000]),
     compute: (b, w) => {
@@ -103,8 +105,8 @@ export const VARIABLES: Variable[] = [
     },
   },
   {
-    id: 'mix', field: 'diversity_smoothed', short: 'mix', name: 'Mix of homes and jobs',
-    about: 'How close homes and jobs are to balance. A score of 1 means 1.8 jobs for each household.',
+    id: 'mix', field: 'diversity_smoothed', short: 'mix', name: 'Land use diversity',
+    about: 'How balanced homes and jobs are. A score of 1 means 1.8 jobs for each household, the regional average.',
     unit: 'of 1.00', kind: 'measure', blended: true, better: 'More balanced than',
     format: two, scale: shares,
     compute: (b, w) => {
@@ -117,7 +119,7 @@ export const VARIABLES: Variable[] = [
     },
   },
   {
-    id: 'streets', field: 'design_smoothed', short: 'streets', name: 'Street connections',
+    id: 'streets', field: 'design_smoothed', short: 'streets', name: 'Street connectivity',
     about: 'Street crossings in and around each hexagon. Four-way crossings earn a full point, three-way crossings half.',
     unit: 'points', kind: 'measure', blended: true, better: 'Better connected than',
     format: (v) => v.toFixed(1),
@@ -128,10 +130,11 @@ export const VARIABLES: Variable[] = [
     compute: (b, w) => b.blend('design_raw', w),
   },
   {
-    id: 'destinations', field: 'destinations_smoothed', short: 'destin', name: 'Destinations',
+    id: 'destinations', field: 'destinations_smoothed', short: 'destin', name: 'Destination choices',
     about: 'Regional centers, plus health care, high schools, groceries, city halls, parks and ambulance stations.',
     unit: 'of 1.00', kind: 'measure', blended: true, better: 'More nearby than',
-    format: two, scale: fixed(0, 0.5, 10, [0.05, 0.1, 0.15, 0.2, 0.3, 0.4]),
+    format: two,
+    scale: (level) => ({ lo: 0, hi: 0.3, bins: 15, breaks: level === 'l9' ? [0.02, 0.04, 0.06, 0.1, 0.16, 0.24] : [0.04, 0.06, 0.1, 0.14, 0.2, 0.28] }),
     compute: (b, w) => {
       const centers = b.blend('destinations_center_raw', w);
       const amenities = AMENITIES.map((a) => b.blend(`destinations_${a}_raw`, w));
@@ -139,22 +142,15 @@ export const VARIABLES: Variable[] = [
     },
   },
   {
-    id: 'transit', field: 'transit_dist_raw', short: 'transit_mi', name: 'Frequent transit',
+    id: 'transit', field: 'transit_dist_raw', short: 'transit_mi', name: 'Transit access',
     about: 'Straight-line miles from the center of each hexagon to a stop served every 15 minutes or better, or to commuter rail.',
     unit: 'miles', kind: 'measure', blended: false, reversed: true, better: 'Closer than',
     format: (v) => (v < 10 ? v.toFixed(2) : v.toFixed(1)), scale: fixed(0, 7.5, 15, [0.5, 1, 1.5, 2.5, 4, 6]),
     compute: (b) => column(b, 'transit_dist_raw'),
   },
   {
-    id: 'income', field: 'demographics_raw', short: 'income', name: 'Household income',
-    about: 'Estimated median household income in each hexagon, from the Census American Community Survey.',
-    unit: 'median', kind: 'measure', blended: false, better: 'Higher than',
-    format: (v) => `$${whole(v)}`, scale: fixed(40000, 220000, 12, [70000, 85000, 100000, 115000, 145000, 175000]),
-    compute: (b) => column(b, 'demographics_raw'),
-  },
-  {
-    id: 'income_mix', field: 'income_diversity_smoothed', short: 'income_mix', name: 'Income mix',
-    about: 'The smallest of three income groups divided by the largest. A score of 1 means all three are equal.',
+    id: 'income_mix', field: 'income_diversity_smoothed', short: 'income_mix', name: 'Income diversity',
+    about: 'Whether lower, middle and higher income households live near each other. 1 means equal numbers of each, 0 means a group is missing.',
     unit: 'of 1.00', kind: 'measure', blended: true, better: 'More mixed than',
     format: two, scale: fixed(0, 1, 10, [0.2, 0.3, 0.4, 0.5, 0.6, 0.8]),
     compute: (b, w) => {
@@ -166,9 +162,9 @@ export const VARIABLES: Variable[] = [
     },
   },
   {
-    id: 'rental', field: 'attainability_index_smoothed', short: 'rental', name: 'Rental attainability',
-    about: 'The average of two shares: apartments among all homes, and renters who pay under 30% of income on rent.',
-    unit: 'of 100', kind: 'measure', blended: true, better: 'More attainable than',
+    id: 'rental', field: 'attainability_index_smoothed', short: 'rental', name: 'Housing attainability',
+    about: 'How attainable renting is: the average of apartments among all homes, and renters who pay under 30% of income on rent.',
+    unit: 'of 100', kind: 'measure', blended: true, better: 'More attainable than', parts: ['apartments', 'affordable_rent'],
     format: whole, scale: fixed(0, 100, 10, [20, 30, 40, 50, 60, 70]),
     compute: (b, w) => {
       const renters = shareOfRenters(b, w);
@@ -193,6 +189,13 @@ export const VARIABLES: Variable[] = [
     unit: 'of renters', kind: 'part', blended: true, format: percent,
     scale: fixed(0, 1, 10, [0.3, 0.4, 0.5, 0.6, 0.7, 0.8]), compute: shareOfRenters,
   },
+  {
+    id: 'income', field: 'demographics_smoothed', short: 'income', name: 'Household income',
+    about: 'Estimated median household income in and around each hexagon, from the Census American Community Survey.',
+    unit: 'median', kind: 'part', blended: true, better: 'Higher than',
+    format: (v) => `$${whole(v)}`, scale: fixed(40000, 220000, 12, [70000, 85000, 100000, 115000, 145000, 175000]),
+    compute: (b, w) => b.average('demographics_raw', w),
+  },
   count('hhpop', 'residents', 'Residents', 'People living in households in each hexagon.', 'residents'),
   count('households', 'households', 'Households', 'Occupied homes in each hexagon.', 'households'),
   count('residential_units', 'homes', 'Homes', 'All homes in each hexagon, occupied or not.', 'homes'),
@@ -214,9 +217,9 @@ export const variable = (id: string): Variable => VARIABLES.find((v) => v.id ===
 export const MEASURES = VARIABLES.filter((v) => v.kind === 'measure');
 
 export const MORE_GROUPS: { name: string; items: Variable[] }[] = [
-  { name: 'Destinations, one at a time', items: VARIABLES.filter((v) => v.id.startsWith('destinations_')) },
-  { name: 'Rental attainability, in two parts', items: ['apartments', 'affordable_rent'].map(variable) },
-  { name: 'People and homes', items: ['hhpop', 'households', 'residential_units'].map(variable) },
+  { name: 'Destination choices, one at a time', items: VARIABLES.filter((v) => v.id.startsWith('destinations_')) },
+  { name: 'Housing attainability, in two parts', items: ['apartments', 'affordable_rent'].map(variable) },
+  { name: 'People, homes and income', items: ['hhpop', 'households', 'residential_units', 'income'].map(variable) },
   { name: 'Jobs by type', items: ['total_jobs', 'industrial_jobs', 'retail_jobs', 'office_jobs'].map(variable) },
   { name: 'Jobs by sector', items: VARIABLES.filter((v) => /^jobs_/.test(v.id)) },
 ];

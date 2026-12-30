@@ -1,13 +1,13 @@
 <script lang="ts">
   import { cellsToMultiPolygon, gridDisk, latLngToCell } from 'h3-js';
-  import { Map as MapLibreMap, NavigationControl, setWorkerUrl, type FilterSpecification, type GeoJSONSource } from 'maplibre-gl';
+  import { Map as MapLibreMap, NavigationControl, ScaleControl, setWorkerUrl, type FilterSpecification, type GeoJSONSource } from 'maplibre-gl';
   // MapLibre looks for its worker beside its own file, which bundling moves
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
   import { untrack } from 'svelte';
   import { DEFAULT_WEIGHTS } from '../lib/blend';
   import { HexLayer } from '../lib/hexLayer';
   import { app, DEFAULT_OPACITY, SMALL_FROM_ZOOM } from '../lib/state.svelte';
-  import { CHANGE, NO_DATA, RAMP, classOf } from '../lib/variables';
+  import { CHANGE, NO_DATA, RAMP, classOf, variable } from '../lib/variables';
   import { mapImage } from '../lib/print.svelte';
   import { addOverlays, HOVER_LAYERS, OVERLAYS, showOverlay, showRoads } from '../lib/overlays';
   import LayersMenu from './LayersMenu.svelte';
@@ -124,7 +124,7 @@
         minZoom: 7,
         maxZoom: 16,
         maxBounds: [[-115.4, 38.6], [-108.6, 43.2]],
-        attributionControl: { compact: innerWidth <= 760 },
+        attributionControl: { compact: true },
         dragRotate: false,
         pitchWithRotate: false,
       });
@@ -135,6 +135,7 @@
     map = m;
     m.touchZoomRotate.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), 'top-right');
+    m.addControl(new ScaleControl({ unit: 'imperial' }), 'bottom-left');
     m.on('style.load', () => dress(m));
     m.on('zoom', () => (app.close = m.getZoom() >= SMALL_FROM_ZOOM));
     // A person's own move carries the event that caused it, except a scroll, which starts late
@@ -244,12 +245,14 @@
     app.flyTo = null;
   });
 
+  const parts = $derived((app.variable.parts ?? []).map((id) => ({ ...variable(id), values: variable(id).compute(app.blender, app.current) })));
   const tip = $derived.by(() => {
     if (!hover || app.status !== 'ready' || hover.index >= app.blender.data.n) return null;
     const { data } = app.blender;
     const value = app.values[hover.index];
     const rows = [Number.isNaN(value) ? 'No data' : `${app.variable.format(value)} ${app.variable.unit}`];
     if (app.panel === 'changed' && !Number.isNaN(value)) rows.push(`${app.variable.format(app.defaults[hover.index])} with default weights`);
+    else if (!Number.isNaN(value)) for (const p of parts) rows.push(`${p.name} ${p.format(p.values[hover.index])}`);
     return { place: data.places[data.place[hover.index]] ?? `${data.counties[data.county[hover.index]] ?? 'Unincorporated'} County`, rows };
   });
 </script>

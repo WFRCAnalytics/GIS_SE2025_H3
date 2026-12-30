@@ -141,8 +141,14 @@ groups = gpd.read_file(
 
 inside = centers.sjoin(groups, predicate="within")
 inside = inside[~inside.index.duplicated()]
-income = inside["estimate"].where(
-    inside["hh_weight"] > 0)`,
+own_income = inside["estimate"].where(
+    inside["hh_weight"] > 0
+).reindex(hexes.index)`,
+    `${BLEND}
+
+# Leave out hexagons without a figure
+known = blend(own_income.notna().astype(float))
+income = blend(own_income) / known.where(known > 0)`,
   ],
   income_mix: [
     `${LOAD}

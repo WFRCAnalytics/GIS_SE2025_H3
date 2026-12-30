@@ -4,7 +4,7 @@
   import { mapImage } from '../lib/print.svelte';
   import { placeName, rankAmongHomes } from '../lib/ranking.svelte';
   import { app } from '../lib/state.svelte';
-  import { MEASURES, MORE_GROUPS } from '../lib/variables';
+  import { MEASURES, MORE_GROUPS, variable } from '../lib/variables';
   import ShareView from './ShareView.svelte';
 
   let all = $state(false);
@@ -44,15 +44,16 @@
     <div class="rows">
       {#each rows as { v, value, rank } (v.id)}
         <button aria-pressed={app.variableId === v.id} onclick={() => app.pick(v.id)} title="Show {v.name.toLowerCase()} on the map">
-          <span class="grow"><strong>{v.name}</strong><span class="small muted">{rank === null ? 'Nothing to measure here' : `${v.better} ${rank}%`}</span></span>
+          <span class="grow"><strong>{v.name}</strong><span class="small muted">{rank === null ? 'Nothing to measure here' : `${v.better} ${rank}%`}</span>
+            {#each v.parts ?? [] as id (id)}{const p = $derived(variable(id))}<span class="small muted">{p.name} {text(p, p.compute(app.blender, app.current)[i])}</span>{/each}</span>
           <span class="right"><strong class="value">{text(v, value)}</strong>
             {#if rank !== null}<span class="strip" aria-hidden="true"><span style:left="{rank}%"></span></span>{/if}
           </span>
         </button>
       {/each}
     </div>
-    <p class="small muted">Ranked among hexagons with homes. Income and transit use this hexagon only. The rest include neighbors.</p>
-    <button class="link-btn back" aria-expanded={all} onclick={() => (all = !all)}>{all ? 'Show the main eight' : 'See all 32 values'}</button>
+    <p class="small muted">Ranked among hexagons with homes. Transit access uses this hexagon only. The rest include neighbors.</p>
+    <button class="link-btn back" aria-expanded={all} onclick={() => (all = !all)}>{all ? 'Show the main seven' : 'See all 32 values'}</button>
     {#if all}
       {#each MORE_GROUPS as g (g.name)}
         <div>

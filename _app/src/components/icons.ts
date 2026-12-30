@@ -1,13 +1,12 @@
-import { Blend, BuildingComplex, KeyRound, MapPin, Scale, TramFront, Wallet, Waypoints } from '@lucide/svelte';
+import { Blend, BuildingComplex, House, MapPin, Scale, TramFront, Waypoints } from '@lucide/svelte';
 
 /** Icon and short tile label for each main measure. */
 export const TILES = [
-  { id: 'density', label: 'Density', icon: BuildingComplex },
-  { id: 'mix', label: 'Mix', icon: Scale },
-  { id: 'streets', label: 'Streets', icon: Waypoints },
-  { id: 'destinations', label: 'Places', icon: MapPin },
-  { id: 'transit', label: 'Transit', icon: TramFront },
-  { id: 'income', label: 'Income', icon: Wallet },
-  { id: 'income_mix', label: 'Income mix', icon: Blend },
-  { id: 'rental', label: 'Rentals', icon: KeyRound },
+  { id: 'density', label: 'Activity density', icon: BuildingComplex },
+  { id: 'mix', label: 'Land use diversity', icon: Scale },
+  { id: 'streets', label: 'Street connectivity', icon: Waypoints },
+  { id: 'destinations', label: 'Destination choices', icon: MapPin },
+  { id: 'transit', label: 'Transit access', icon: TramFront },
+  { id: 'income_mix', label: 'Income diversity', icon: Blend },
+  { id: 'rental', label: 'Housing attainability', icon: House },
 ];

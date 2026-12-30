@@ -3,7 +3,7 @@
   import { mapImage } from '../lib/print.svelte';
   import { placeName, rankAmongHomes } from '../lib/ranking.svelte';
   import { app } from '../lib/state.svelte';
-  import { MEASURES } from '../lib/variables';
+  import { MEASURES, variable } from '../lib/variables';
 
   const i = $derived(app.panel === 'hexagon' ? app.hexagonIndex : -1);
 </script>
@@ -20,7 +20,7 @@
       <tbody>
         {#each MEASURES as v (v.id)}
           {const values = $derived(v.compute(app.blender, app.current))}
-          <tr><th>{v.name}</th><td>{Number.isNaN(values[i]) ? 'No data' : `${v.format(values[i])} ${v.unit}`}</td><td>{Number.isNaN(values[i]) ? '' : `${v.better} ${Math.floor(rankAmongHomes(v, values, values[i]) * 100)}%`}</td></tr>
+          <tr><th>{v.name}{#each v.parts ?? [] as id (id)}{const p = $derived(variable(id))}<div class="part">{p.name} {Number.isNaN(p.compute(app.blender, app.current)[i]) ? 'No data' : p.format(p.compute(app.blender, app.current)[i])}</div>{/each}</th><td>{Number.isNaN(values[i]) ? 'No data' : `${v.format(values[i])} ${v.unit}`}</td><td>{Number.isNaN(values[i]) ? '' : `${v.better} ${Math.floor(rankAmongHomes(v, values, values[i]) * 100)}%`}</td></tr>
         {/each}
       </tbody>
     </table>
@@ -36,5 +36,6 @@
   .brand { color: #10313f; margin-bottom: 10px; }
   img { width: 100%; height: 90mm; object-fit: cover; margin: 10px 0 4px; }
   .table { margin: 10px 0; }
+  .part { font-weight: 400; }
   .small { font-size: 10.5px; margin-top: 6px; overflow-wrap: anywhere; }
 </style>

@@ -21,7 +21,7 @@
   const list = $derived(app.levels.l9 ? topics(app.levels.l9) : []);
   const topic = $derived<Topic | undefined>(list.find((t) => t.id === app.topic) ?? list[0]);
   const next = $derived(topic && list[list.indexOf(topic) + 1]);
-  const measures = $derived(list.filter((t) => t.variableId));
+  const measures = $derived(list.filter((t) => t.variableId && variable(t.variableId).kind === 'measure'));
   const hasSql = $derived(!!topic?.steps?.some((s) => s.sql));
   const shown = $derived<Language>(language === 'sql' && !hasSql ? 'r' : language);
   const fades = [0.95, 0.79, 0.64, 0.48];
@@ -65,16 +65,16 @@
     ['layers', 'Map layers to switch on', OVERLAYS.map((o) => o.id).join(', ')],
   ];
   const sources = [
-    ['Homes, households and jobs', 'WFRC land use model, 2025', 'Density, mix, income weights'],
+    ['Homes, households and jobs', 'WFRC land use model, 2025', 'Density, land use diversity, income weights'],
     ['Zone totals outside the core area', 'Utah statewide travel model, 2025', 'Six added counties'],
-    ['Street intersections', 'WFRC, 2025', 'Street connections'],
-    ['Centers', 'Wasatch Choice Vision', 'Destinations'],
-    ['Schools, parks, health care, groceries, civic buildings', 'WFRC and the State of Utah', 'Destinations'],
-    ['Transit schedules', 'UTA GTFS feed', 'Frequent transit'],
+    ['Street intersections', 'WFRC, 2025', 'Street connectivity'],
+    ['Centers', 'Wasatch Choice Vision', 'Destination choices'],
+    ['Schools, parks, health care, groceries, civic buildings', 'WFRC and the State of Utah', 'Destination choices'],
+    ['Transit schedules', 'UTA GTFS feed', 'Transit access'],
     ['Transit lines, stops and riders', 'UTA, listed by UGRC', 'Map layers only'],
     ['Basemap, county and city boundaries', 'UGRC', 'Map layers only'],
-    ['Income and rent burden', 'Census ACS, 2019 to 2023', 'Income, income mix, rentals'],
-    ['Housing inventory', 'WFRC Housing Unit Inventory', 'Rental attainability'],
+    ['Income and rent burden', 'Census ACS, 2019 to 2023', 'Income, income diversity, housing attainability'],
+    ['Housing inventory', 'WFRC Housing Unit Inventory', 'Housing attainability'],
   ];
 </script>
 
@@ -136,7 +136,7 @@
           {/each}
         </ol>
       {:else if topic.id === 'start'}
-        <div class="eight">
+        <div class="overview">
           {#each measures as t (t.id)}
             {const v = $derived(variable(t.variableId!))}
             <a href="#methods/{t.id}"><Picture id={t.id} /><h2>{v.name}</h2><p>{v.about}</p></a>
@@ -158,14 +158,14 @@
         <div class="columns">
           <section><h2>Most figures are modeled</h2><p>Homes and jobs are 2025 estimates from a regional model, not a count at each door. They are sound for comparing areas, and less so for a single block.</p></section>
           <section><h2>Census figures have margins of error</h2><p>Income and rent come from a survey over 2019 to 2023. The values here do not show their margins, which are wide in small places.</p></section>
-          <section><h2>Some values run low at the edge</h2><p>For density, streets and destinations, neighbors outside the map count as zero, and more so as you widen the reach. Ratios such as mix and income mix use only the neighbors that exist.</p></section>
+          <section><h2>Some values run low at the edge</h2><p>For density, streets and destinations, neighbors outside the map count as zero, and more so as you widen the reach. Ratios such as land use diversity and income diversity use only the neighbors that exist.</p></section>
           <section><h2>Six counties use coarser data</h2><p>Cities and towns in Box Elder, Cache, Morgan, Summit, Tooele and Wasatch counties are filled in from travel model zones, which are spread evenly within each zone.</p></section>
-          <section><h2>Some places have no value</h2><p>Gray hexagons have nothing to measure, such as income where nobody lives. The housing inventory does not cover Cache County, so rental attainability is blank there.</p></section>
+          <section><h2>Some places have no value</h2><p>Gray hexagons have nothing to measure, such as income where nobody lives nearby. The housing inventory does not cover Cache County, so housing attainability is blank there.</p></section>
           <section><h2>Distances are straight lines</h2><p>Freeways, rivers and rail lines can make the real trip much longer.</p></section>
         </div>
       {:else if topic.id === 'help'}
         <div class="columns">
-          <section><h2>Pick a variable</h2><p>Eight main measures sit at the top of the panel. “24 more variables” opens the rest, including each service, housing and jobs by sector.</p></section>
+          <section><h2>Pick a variable</h2><p>Seven main measures sit at the top of the panel. “More variables” opens the rest, including income, each service, housing and jobs by sector.</p></section>
           <section><h2>Read the chart</h2><p>Bars show how many residents live at each level, in the same colors as the map. Drag across them to show only those places. Press Escape on the chart to clear it.</p></section>
           <section><h2>Select a hexagon</h2><p>You see its values, how it ranks, and which neighbors count toward them. Fainter neighbors count less.</p></section>
           <section><h2>Change the weights</h2><p>Choose “Adjust” to set how far a neighborhood reaches. The map updates as you drag, and “See what changed” compares it with the default.</p></section>
@@ -236,11 +236,11 @@
   .scroll { overflow-x: auto; }
   .steps .sum { font-size: 18px; margin-top: 8px; font-weight: 600; }
   .sum strong { color: var(--accent); }
-  .eight { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 30px; }
-  .eight a { border-top: 1px solid var(--line); padding: 20px 0 24px; color: var(--text); text-decoration: none; }
-  .eight h2 { margin: 12px 0 4px; }
-  .eight a:hover h2 { text-decoration: underline; text-underline-offset: 3px; }
-  .eight p { font-size: 14.5px; color: var(--text-2); }
+  .overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 30px; }
+  .overview a { border-top: 1px solid var(--line); padding: 20px 0 24px; color: var(--text); text-decoration: none; }
+  .overview h2 { margin: 12px 0 4px; }
+  .overview a:hover h2 { text-decoration: underline; text-underline-offset: 3px; }
+  .overview p { font-size: 14.5px; color: var(--text-2); }
   .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 44px; }
   .columns section { border-top: 1px solid var(--line); padding: 18px 0 24px; }
   .columns .wide { grid-column: 1 / -1; }
@@ -260,7 +260,7 @@
   @media (max-width: 1100px) {
     .steps li.coded { grid-template-columns: 34px minmax(0, 1fr); }
     .steps li.coded > :global(.code) { grid-column: 2; }
-    .eight { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .rebuild { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   }
   @media (max-width: 760px) {
@@ -278,7 +278,7 @@
     .steps li, .steps li.coded { grid-template-columns: minmax(0, 1fr); gap: 10px; }
     .steps li.coded > :global(.code) { grid-column: 1; }
     .rings > :global(svg) { display: none; }
-    .eight, .columns { grid-template-columns: minmax(0, 1fr); }
+    .overview, .columns { grid-template-columns: minmax(0, 1fr); }
     footer { flex-wrap: wrap; }
     footer p { flex-basis: 100%; }
   }

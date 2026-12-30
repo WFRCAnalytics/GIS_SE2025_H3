@@ -48,15 +48,16 @@ export class Blender {
     this.cell = Int32Array.from(I, (i, q) => (i - minI + margin) * this.width + J[q] - minJ + margin);
   }
 
-  /** Total of `column` over each ring around each hexagon. Missing values count as zero. */
-  private ringTotals(column: string, rings: number) {
-    const known = this.totals.get(column);
+  /** Total of `column` over each ring around each hexagon. Missing values count as zero. With `count`, how many hexagons have a value. */
+  private ringTotals(column: string, rings: number, count = false) {
+    const key = count ? `${column}, count` : column;
+    const known = this.totals.get(key);
     if (known && known.rings >= rings) return known;
     const values = this.data.columns.get(column);
     if (!values) throw new Error(`Column "${column}" is missing from the app data. Run index.R again.`);
     const { cell, width } = this;
     const grid = new Float64Array(this.size);
-    for (let q = 0; q < cell.length; q++) grid[cell[q]] = values[q] || 0;
+    for (let q = 0; q < cell.length; q++) grid[cell[q]] = count ? +!Number.isNaN(values[q]) : values[q] || 0;
     const offsets: number[][] = Array.from({ length: rings + 1 }, () => []);
     for (let i = -rings; i <= rings; i++) {
       for (let j = -rings; j <= rings; j++) {
@@ -73,13 +74,13 @@ export class Blender {
       }
     }
     const result = { rings, sums };
-    this.totals.set(column, result);
+    this.totals.set(key, result);
     return result;
   }
 
   /** Weighted total around each hexagon. `weights[k]` is the share given to ring k as a whole. */
-  blend(column: string, weights: readonly number[]): Float64Array {
-    const { rings, sums } = this.ringTotals(column, weights.length - 1);
+  blend(column: string, weights: readonly number[], count = false): Float64Array {
+    const { rings, sums } = this.ringTotals(column, weights.length - 1, count);
     const w = weights.map(perHexagon);
     const out = new Float64Array(this.cell.length);
     for (let q = 0; q < out.length; q++) {
@@ -89,6 +90,12 @@ export class Blender {
       out[q] = s;
     }
     return out;
+  }
+
+  /** Weighted average of the hexagons that have a value. Fills gaps, and stays empty where no neighbor has one. */
+  average(column: string, weights: readonly number[]): Float64Array {
+    const share = this.blend(column, weights, true);
+    return this.blend(column, weights).map((v, q) => (share[q] > 0 ? v / share[q] : NaN));
   }
 
   /** Ring totals for one hexagon, for the worked examples. */

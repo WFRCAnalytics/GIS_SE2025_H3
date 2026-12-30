@@ -73,7 +73,9 @@ If you change a weight or constant at the top of `index.R`, change it in `src/li
 
 ## Things to know
 
-- **Income and transit distance are shown for each hexagon alone.** The published files also have blended columns, `demographics_smoothed` and `transit_dist_smoothed`. The income one averages only the neighbors that have a figure.
+- **Transit distance is shown for each hexagon alone.** The published files also have a blended column, `transit_dist_smoothed`.
+- **Income averages only the hexagons that have a figure**, so it needs `average()` in `blend.ts` rather than `blend()`.
+- **Names on screen differ from the column names and ids.** For example "Housing attainability" is the id `rental` and the column `attainability_index_smoothed`. Links use the ids, so keep them.
 - **Address search uses UGRC's geocoder**, through their public [masquerade](https://github.com/agrc/masquerade) service, which needs no API key. It suggests addresses, places and ZIP codes while someone types. The service takes most of a second to answer, so the app asks once for a short start such as "350 n" and narrows that list itself. That short start, and sometimes the full text, is sent to UGRC. City names and hexagon IDs are matched in the browser.
 
 ## Publish

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { ChevronDown, ChevronUp } from '@lucide/svelte';
+  import { LayoutGrid } from '@lucide/svelte';
   import { RING_MILES } from '../lib/blend';
   import { app, type Size } from '../lib/state.svelte';
-  import { MORE_GROUPS } from '../lib/variables';
+  import { MORE_GROUPS, variable } from '../lib/variables';
   import Histogram from './Histogram.svelte';
   import Modes from './Modes.svelte';
   import ShareView from './ShareView.svelte';
@@ -10,7 +10,6 @@
   import { TILES } from './icons';
 
   let open = $state(false);
-  const more = MORE_GROUPS.reduce((n, g) => n + g.items.length, 0);
   const v = $derived(app.variable);
   const isTile = $derived(TILES.some((t) => t.id === v.id));
   const reach = $derived((app.current.length - 1) * RING_MILES[app.level]);
@@ -31,13 +30,10 @@
   <Modes />
   <div class="tiles">
     {#each TILES as t (t.id)}
-      <button aria-pressed={v.id === t.id} onclick={() => pick(t.id)}><t.icon size={20} />{t.label}</button>
+      <button aria-pressed={v.id === t.id} onclick={() => pick(t.id)}><t.icon size={20} /><span>{t.label}</span></button>
     {/each}
+    <button class={{ chosen: !isTile, open }} aria-expanded={open} onclick={() => (open = !open)}><LayoutGrid size={20} /><span>More variables</span></button>
   </div>
-  <button class={['btn2 more', { chosen: !isTile && !open }]} aria-expanded={open} onclick={() => (open = !open)}>
-    {open ? 'Show fewer variables' : isTile ? `${more} more variables` : v.name}
-    {#if open}<ChevronUp size={18} />{:else}<ChevronDown size={18} />{/if}
-  </button>
 
   {#if open}
     {#each MORE_GROUPS as g (g.name)}
@@ -48,7 +44,12 @@
     {/each}
     <p class="small muted">Counts of people, homes and jobs ignore neighbor weights.</p>
   {:else}
-    <div class="intro"><h1>{v.name}</h1><p class="muted">{v.about}</p></div>
+    <div class="intro">
+      <h1>{v.name}</h1>
+      {#if v.parts}
+        <p class="muted">How attainable renting is, from 0 to 100. Averages {#each v.parts as id, k (id)}{k ? ' and ' : ''}<button onclick={() => pick(id)}>{variable(id).name.toLowerCase()}</button>{/each}.</p>
+      {:else}<p class="muted">{v.about}</p>{/if}
+    </div>
     <div class="rule">
       <div class="row head">
         <h2 class="grow">{heading}</h2>
@@ -97,11 +98,12 @@
 
 <style>
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .tiles button { height: 60px; border: 0; border-radius: 10px; padding: 3px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; line-height: 1.2; font-weight: 600; color: var(--text-2); background: var(--field); }
+  .tiles button { height: 74px; border: 0; border-radius: 10px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 12.5px; line-height: 1.2; text-align: center; font-weight: 600; color: var(--text-2); background: var(--field); }
   .tiles button:hover { background: var(--field-2); }
-  .tiles button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
-  .more { min-height: 38px; padding: 0 9px 0 13px; margin-top: -8px; justify-content: space-between; font-size: 14.5px; }
-  .more.chosen { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .tiles .open { box-shadow: inset 0 0 0 2px var(--accent); }
+  .tiles button[aria-pressed='true'], .tiles .chosen { background: var(--accent); color: var(--on-accent); }
+  .tiles span { max-width: 80px; }
+  .intro button { display: inline; border: 0; background: none; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
   .group { border-top: 1px solid var(--line); padding-top: 9px; margin-top: -5px; }
   .group h2 { font-size: 15px; margin-bottom: 2px; }
   .group div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
@@ -119,16 +121,15 @@
   .share > :global(.btn) { width: 100%; }
   /* The chart takes up the slack, so everything fits the window and nothing overlaps.
      --rest is the height of all else, header included. */
-  .panel { --rest: 810px; --chart: clamp(52px, 100dvh - var(--rest), 124px); }
+  .panel { --rest: 816px; --chart: clamp(52px, 100dvh - var(--rest), 124px); }
   .noted { --chart: clamp(52px, 100dvh - var(--rest) - 26px, 124px); }
-  @media (min-width: 761px) and (max-height: 859px) {
-    .panel { --rest: 742px; gap: 10px; padding-block: 14px; }
-    .tiles button { height: 52px; gap: 4px; }
-    .more { margin-top: -4px; }
+  @media (min-width: 761px) and (max-height: 869px) {
+    .panel { --rest: 745px; gap: 10px; padding-block: 14px; }
+    .tiles button { height: 62px; gap: 3px; }
     .hint { display: none; }
   }
-  @media (min-width: 761px) and (max-height: 789px) {
-    .panel { --rest: 699px; }
+  @media (min-width: 761px) and (max-height: 797px) {
+    .panel { --rest: 680px; }
     .intro p { display: none; }
   }
   /* A phone has room to pin only the button */

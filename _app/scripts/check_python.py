@@ -14,7 +14,7 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent.parent
 RESULTS = {
     "density": "density_smoothed", "mix": "diversity_smoothed", "streets": "design_smoothed",
-    "destinations": "destinations_smoothed", "transit": "transit_dist_raw", "income": "demographics_raw",
+    "destinations": "destinations_smoothed", "transit": "transit_dist_raw", "income": "demographics_smoothed",
     "income_mix": "income_diversity_smoothed", "rental": "attainability_index_smoothed",
 }
 

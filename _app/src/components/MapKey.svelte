@@ -39,7 +39,7 @@
 {/if}
 
 <style>
-  aside { position: absolute; left: 16px; bottom: 16px; z-index: 4; background: var(--sheet); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 18px; }
+  aside { position: absolute; left: 10px; bottom: 42px; z-index: 4; background: var(--sheet); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 18px; }
   .rings { display: flex; align-items: center; gap: 20px; width: 410px; max-width: calc(100% - 32px); }
   h2 { font-size: 16px; margin-bottom: 6px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.6; }
@@ -48,7 +48,7 @@
   ul { list-style: none; margin: 0; padding: 0; font-size: 14px; line-height: 1.7; }
   @media (max-width: 760px) {
     .rings { display: none; }
-    .change { left: 10px; bottom: 28px; padding: 8px 12px; }
+    .change { bottom: 62px; padding: 8px 12px; }
     .change ul { font-size: 12.5px; line-height: 1.45; }
     .change h2 { font-size: 13.5px; margin-bottom: 2px; }
   }

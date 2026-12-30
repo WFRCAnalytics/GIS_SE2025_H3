@@ -137,12 +137,9 @@ input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border-radius
 .maplibregl-ctrl-group button { width: 42px !important; height: 42px !important; }
 .maplibregl-ctrl-group button + button { border-top-color: var(--line) !important; }
 :root[data-theme='dark'] .maplibregl-ctrl-icon { filter: invert(1); }
-.maplibregl-ctrl-attrib { font-size: 12px; }
-.maplibregl-ctrl-attrib:not(.maplibregl-compact) { border-top-left-radius: 6px; }
-.maplibregl-ctrl-attrib a { color: #14232e; }
 
 /* On phones the panel overlaps the bottom of the map by its corner radius */
-@media (max-width: 760px) { .maplibregl-ctrl-bottom-right { bottom: 22px !important; } }
+@media (max-width: 760px) { .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: 22px !important; } }
 
 .print-only { display: none; }
 @media print {
