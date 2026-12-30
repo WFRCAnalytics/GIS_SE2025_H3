@@ -2,6 +2,7 @@
   // One letter-size page about the chosen hexagon.
   import logo from '../assets/wfrc-white.png';
   import { HEX_AREA, ringOpacity } from '../lib/blend';
+  import { SIZE_NAME } from '../lib/data';
   import { IS_DRAFT } from '../lib/links';
   import { piecesOf } from '../lib/pieces';
   import { printed } from '../lib/print.svelte';
@@ -53,7 +54,7 @@
     <section class="title">
       <div>
         <h1>{app.hexagonLabel ?? place}</h1>
-        <p class="muted">{app.hexagonLabel ? `${place}. ` : ''}{app.level === 'l9' ? 'Small' : 'Large'} hexagon {app.hexagon}, {HEX_AREA[app.level].toFixed(2)} square miles</p>
+        <p class="muted">{app.hexagonLabel ? `${place}. ` : ''}{SIZE_NAME[app.level]} hexagon {app.hexagon}, {HEX_AREA[app.level].toFixed(2)} square miles</p>
       </div>
       <dl>
         <div><dd>{count('hhpop')}</dd><dt>Residents</dt></div>

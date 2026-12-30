@@ -60,7 +60,7 @@
   const linkParts = [
     ['place', 'City or county to show. End counties with “county”.', 'provo, davis-county'],
     ['show', 'Variable on the map', TILES.map((t) => t.id).join(', ')],
-    ['size', 'Hexagon size, or its H3 level', 'large, small, 8, 9'],
+    ['size', 'Hexagon size, or its H3 level from 9 to 6', 'small, medium, large, super'],
     ['opacity', 'Hexagon opacity, from 0 to 100', '60'],
     ['layers', 'Map layers to switch on', OVERLAYS.map((o) => o.id).join(', ')],
   ];
@@ -144,13 +144,13 @@
         </div>
       {:else if topic.id === 'hexagons'}
         <div class="columns">
-          <section><h2>One grid, two sizes</h2><p>We use H3, a public hexagon grid that covers the whole planet. Small hexagons cover about {HEX_AREA.l9.toFixed(2)} square mile, a few city blocks. Large ones cover {HEX_AREA.l8.toFixed(2)}, and hold about seven small ones.</p><p>The map uses large hexagons when you are zoomed out and small ones when you zoom in. You can also fix the size.</p></section>
+          <section><h2>One grid, four sizes</h2><p>We use H3, a public hexagon grid that covers the whole planet. Small hexagons cover about {HEX_AREA.l9.toFixed(2)} square mile, a few city blocks. Medium ones cover {HEX_AREA.l8.toFixed(2)}, large ones {HEX_AREA.l7.toFixed(0)} and super ones {HEX_AREA.l6.toFixed(0)}. Each holds about seven of the next size down.</p><p>The map moves through the sizes as you zoom. You can also fix the size. Every larger size is built from the small hexagons inside it. Large and super hexagons suit regional patterns, not single neighborhoods.</p></section>
           <section><h2>Why count the neighbors</h2><p>A home on the edge of one hexagon is steps from the next. Counting only what is inside would make neighbors look unrelated.</p><p>So most measures blend in the rings around each hexagon, with less weight farther out.</p></section>
           <section>
             <h2>The default weights</h2>
-            <table class="table"><thead><tr><th>Ring</th><th class="num">Small</th><th class="num">Large</th></tr></thead>
-              <tbody>{#each DEFAULT_WEIGHTS.l9 as w, k (k)}<tr><th>{ringNames[k]}</th><td class="num">{Math.round(w * 100)}%</td><td class="num">{DEFAULT_WEIGHTS.l8[k] ? `${DEFAULT_WEIGHTS.l8[k] * 100}%` : 'Not used'}</td></tr>{/each}</tbody></table>
-            <p>Small hexagons reach about {(3 * RING_MILES.l9).toFixed(1)} mile, large ones {RING_MILES.l8.toFixed(1)}. These are a starting point, not a standard, and you can change them on the map.</p>
+            <table class="table"><thead><tr><th>Ring</th><th class="num">Small</th><th class="num">Medium</th><th class="num">Large, super</th></tr></thead>
+              <tbody>{#each DEFAULT_WEIGHTS.l9 as w, k (k)}<tr><th>{ringNames[k]}</th><td class="num">{Math.round(w * 100)}%</td><td class="num">{DEFAULT_WEIGHTS.l8[k] ? `${DEFAULT_WEIGHTS.l8[k] * 100}%` : 'Not used'}</td><td class="num">{k ? 'Not used' : '100%'}</td></tr>{/each}</tbody></table>
+            <p>Small hexagons reach about {(3 * RING_MILES.l9).toFixed(1)} mile, medium ones {RING_MILES.l8.toFixed(1)}. Large and super hexagons already span whole neighborhoods, so they start without neighbors. These are a starting point, not a standard, and you can change them on the map.</p>
           </section>
           <section><h2>Blend first, then divide</h2><p>Shares and ratios are blended as counts, then divided once. Averaging finished percentages would let a hexagon with two homes count as much as one with two hundred.</p></section>
         </div>
@@ -158,7 +158,7 @@
         <div class="columns">
           <section><h2>Most figures are modeled</h2><p>Homes and jobs are 2025 estimates from a regional model, not a count at each door. They are sound for comparing areas, and less so for a single block.</p></section>
           <section><h2>Census figures have margins of error</h2><p>Income and rent come from a survey over 2019 to 2023. The values here do not show their margins, which are wide in small places.</p></section>
-          <section><h2>Some values run low at the edge</h2><p>For density, streets and destinations, neighbors outside the map count as zero, and more so as you widen the reach. Ratios such as land use diversity and income diversity use only the neighbors that exist.</p></section>
+          <section><h2>Some values run low at the edge</h2><p>For density, streets and destinations, neighbors outside the map count as zero, and more so as you widen the reach. Ratios such as land use diversity and income diversity use only the neighbors that exist.</p><p>Medium, large and super hexagons at the edge can reach past our data. Density still divides by their full area, so it runs low there. Select a hexagon to see how much of it is covered.</p></section>
           <section><h2>Six counties use coarser data</h2><p>Cities and towns in Box Elder, Cache, Morgan, Summit, Tooele and Wasatch counties are filled in from travel model zones, which are spread evenly within each zone.</p></section>
           <section><h2>Some places have no value</h2><p>Gray hexagons have nothing to measure, such as income where nobody lives nearby. The housing inventory does not cover Cache County, so housing attainability is blank there.</p></section>
           <section><h2>Distances are straight lines</h2><p>Freeways, rivers and rail lines can make the real trip much longer.</p></section>

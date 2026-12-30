@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ArrowLeft, RotateCcw } from '@lucide/svelte';
   import { DEFAULT_WEIGHTS, MAX_RINGS, RING_MILES, sameWeights, setWeight, taper } from '../lib/blend';
+  import { SIZE_NAME } from '../lib/data';
   import { app } from '../lib/state.svelte';
   import ShareView from './ShareView.svelte';
   import Histogram from './Histogram.svelte';
@@ -34,12 +35,12 @@
   <button class="link-btn back" onclick={() => (app.panel = 'explore')}><ArrowLeft size={18} />{v.name}</button>
   <div>
     <h1>How far does a neighborhood reach?</h1>
-    <p class="small muted lead">Set the reach for {app.level === 'l9' ? 'small' : 'large'} hexagons, then drag a bar. The rest adjust to total 100%.</p>
+    <p class="small muted lead">Set the reach for {SIZE_NAME[app.level].toLowerCase()} hexagons, then drag a bar. The rest adjust to total 100%.</p>
   </div>
   <div class="row presets">
     <div class="seg grow" role="group" aria-label="Weights">
-      <button aria-pressed={mode === 'only'} onclick={() => choose('only')}>Hexagon only</button>
-      <button aria-pressed={mode === 'default'} onclick={() => choose('default')}>Default</button>
+      {#if usual.length > 1}<button aria-pressed={mode === 'only'} onclick={() => choose('only')}>Hexagon only</button>{/if}
+      <button aria-pressed={mode === 'default'} onclick={() => choose('default')}>{usual.length > 1 ? 'Default' : 'Hexagon only'}</button>
       <button aria-pressed={mode === 'even'} onclick={() => choose('even')}>Even</button>
       <button aria-pressed={mode === 'custom'} onclick={() => mode !== 'custom' && choose('custom')}>Custom</button>
     </div>
@@ -62,7 +63,7 @@
     <span class="muted">{v.format(spot >= 0 ? app.defaults[spot] : app.defaultMedian)} by default,</span>
     <strong class="value">{v.format(spot >= 0 ? app.values[spot] : app.median)} now</strong>
   </p>
-  {#if app.level === 'l8'}<p class="small muted">These weights are for large hexagons. Small hexagons keep their own.</p>{/if}
+  {#if app.level !== 'l9'}<p class="small muted">These weights are for {SIZE_NAME[app.level].toLowerCase()} hexagons. Each size keeps its own.</p>{/if}
   <div class="actions">
     <button class="btn" disabled={!app.custom} onclick={() => (app.panel = 'changed')}>See what changed</button>
     <ShareView />

@@ -5,8 +5,9 @@
   import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
   import { untrack } from 'svelte';
   import { BEYOND, DEFAULT_WEIGHTS, ringOpacity } from '../lib/blend';
+  import { LEVELS, RESOLUTION } from '../lib/data';
   import { HexLayer } from '../lib/hexLayer';
-  import { app, DEFAULT_OPACITY, REGION, SMALL_FROM_ZOOM } from '../lib/state.svelte';
+  import { app, DEFAULT_OPACITY, REGION, sizeAt } from '../lib/state.svelte';
   import { CHANGE, NO_DATA, RAMP, classOf } from '../lib/variables';
   import { addOverlays, HOVER_LAYERS, OVERLAYS, showOverlay, showRoads } from '../lib/overlays';
   import LayersMenu from './LayersMenu.svelte';
@@ -146,7 +147,7 @@
     container!.querySelector('.maplibregl-ctrl-top-right .maplibregl-ctrl-group')!.append(whole);
     m.addControl(new ScaleControl({ unit: 'imperial' }), 'bottom-left');
     m.on('style.load', () => dress(m));
-    m.on('zoom', () => (app.close = m.getZoom() >= SMALL_FROM_ZOOM));
+    m.on('zoom', () => (app.fit = sizeAt(m.getZoom())));
     // A person's own move carries the event that caused it, except a scroll, which starts late
     m.on('movestart', (e) => {
       if ('originalEvent' in e && e.originalEvent) app.place = null;
@@ -158,7 +159,7 @@
     });
     const under = (e: { lngLat: { lat: number; lng: number } }) => {
       if (app.status !== 'ready') return undefined;
-      const id = latLngToCell(e.lngLat.lat, e.lngLat.lng, app.level === 'l9' ? 9 : 8);
+      const id = latLngToCell(e.lngLat.lat, e.lngLat.lng, RESOLUTION[app.level]);
       const index = app.blender.data.index.get(id);
       return index === undefined ? undefined : { id, index };
     };
@@ -209,7 +210,7 @@
     if (styled) layer?.setOpacity(app.opacity / DEFAULT_OPACITY);
   });
   $effect(() => {
-    if (styled && app.status === 'ready') layer?.prepare(app.levels[app.level === 'l9' ? 'l8' : 'l9']!.data);
+    if (styled && app.status === 'ready') layer?.prepare(LEVELS.filter((l) => l !== app.level).map((l) => app.levels[l]!.data));
   });
   $effect(() => {
     if (styled) (map?.getSource('outline') as GeoJSONSource | undefined)?.setData(outlines);

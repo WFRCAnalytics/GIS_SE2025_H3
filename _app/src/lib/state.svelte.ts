@@ -4,13 +4,13 @@
 import { cellToCenterChild, cellToParent, getResolution, isValidCell } from 'h3-js';
 import { areaBounds, slug, type Bounds } from './area.ts';
 import { Blender, DEFAULT_WEIGHTS, MAX_RINGS, sameWeights } from './blend.ts';
-import { loadLevel, type LevelId } from './data.ts';
+import { LEVELS, RESOLUTION, SIZE_NAME, loadLevel, type LevelId } from './data.ts';
 import { DEFAULT_OVERLAYS, OVERLAYS, type OverlayId } from './overlays.ts';
 import { histogram, variable, weightedMedian, type Scale, type Variable } from './variables.ts';
 
 export type Page = 'map' | 'methods' | 'download';
 export type Panel = 'explore' | 'weights' | 'changed' | 'hexagon' | 'find';
-export type Size = 'auto' | 'large' | 'small';
+export type Size = 'auto' | LevelId;
 export interface Condition {
   id: string;
   atLeast: boolean;
@@ -28,8 +28,13 @@ export const START: Camera = { lng: -111.93, lat: 40.66, zoom: 9.1 };
  * far west desert are left out of the box, so phones do not zoom out for them.
  */
 export const REGION: Bounds = [-112.45, 39.88, -111.2, 42.01];
-/** Large hexagons give way to small ones from this zoom in. */
-export const SMALL_FROM_ZOOM = 10.5;
+/**
+ * The zoom each size starts from on Auto. Hexagons shrink by 1.4 zoom levels from
+ * one size to the next, so each is 8 to 11 pixels wide when it appears. Wide screens
+ * cannot zoom out past about 7.8, so the last switch has to come before that.
+ */
+const FROM_ZOOM = { l9: 10.5, l8: 9, l7: 8, l6: 0 } as const;
+export const sizeAt = (zoom: number): LevelId => LEVELS.find((l) => zoom >= FROM_ZOOM[l])!;
 
 /** Opacity of the hexagons, from 0 to 1. */
 export const DEFAULT_OPACITY = 0.85;
@@ -53,10 +58,10 @@ class AppState {
   variableId = $state('density');
   size = $state<Size>('auto');
   camera = $state<Camera>({ ...START });
-  /** Whether the map is close enough for small hexagons. Unlike the camera, this follows the map as it moves. */
-  close = $state(START.zoom >= SMALL_FROM_ZOOM);
+  /** The size that suits the zoom. Unlike the camera, this follows the map as it moves. */
+  fit = $state<LevelId>(sizeAt(START.zoom));
   opacity = $state(DEFAULT_OPACITY);
-  weights = $state<Record<LevelId, number[]>>({ l9: [...DEFAULT_WEIGHTS.l9], l8: [...DEFAULT_WEIGHTS.l8] });
+  weights = $state<Record<LevelId, number[]>>(defaultWeights());
   /** The size whose weights were opened or changed last. */
   adjusting = $state<LevelId>('l9');
   /** The hexagon that was chosen, in the size it was chosen in. */
@@ -81,24 +86,23 @@ class AppState {
    * weights, so zooming would otherwise silently swap one set for the other.
    */
   hold = $derived.by<LevelId | null>(() => {
-    const other = this.adjusting === 'l9' ? 'l8' : 'l9';
-    return this.isCustom(this.adjusting) ? this.adjusting : this.isCustom(other) ? other : null;
+    return [this.adjusting, ...LEVELS].find((l) => this.isCustom(l)) ?? null;
   });
   level = $derived.by<LevelId>(() => {
-    const fit = this.close ? 'l9' : 'l8';
+    const { fit } = this;
     if (this.panel === 'hexagon' && this.picked) {
-      const own = getResolution(this.picked) === 9 ? 'l9' : 'l8';
-      if (this.size !== 'auto' || this.isCustom('l9') || this.isCustom('l8')) return own;
+      const own = levelOf(this.picked);
+      if (this.size !== 'auto' || LEVELS.some((l) => this.isCustom(l))) return own;
       return this.levels[fit]?.data.index.has(sized(this.picked, fit)) ? fit : own;
     }
-    if (this.size !== 'auto') return this.size === 'small' ? 'l9' : 'l8';
+    if (this.size !== 'auto') return this.size;
     if (this.panel === 'weights' || this.panel === 'changed') return this.adjusting;
     return this.hold ?? (this.panel === 'find' ? 'l9' : fit);
   });
-  /** The chosen hexagon in the size on the map: the large one around it, or the small one at its center. */
+  /** The chosen hexagon in the size on the map: a larger one around it, or a smaller one at its center. */
   hexagon = $derived(this.picked && sized(this.picked, this.level));
-  /** Auto would show the other size here, but the custom weights belong to this one. */
-  held = $derived(this.size === 'auto' && this.hold !== null && this.hold !== (this.close ? 'l9' : 'l8'));
+  /** Auto would show another size here, but the custom weights belong to this one. */
+  held = $derived(this.size === 'auto' && this.hold !== null && this.hold !== this.fit);
   blender = $derived(this.levels[this.level]!);
   current = $derived(this.weights[this.level]);
   custom = $derived(this.isCustom(this.level));
@@ -133,15 +137,20 @@ class AppState {
   async load() {
     try {
       const base = import.meta.env.BASE_URL;
-      const [l8, l9] = await Promise.all([loadLevel('l8', base), loadLevel('l9', base)]);
-      this.levels = { l8: new Blender(l8), l9: new Blender(l9) };
-      if (this.picked && !l8.index.has(this.picked) && !l9.index.has(this.picked)) this.closeHexagon();
+      const loaded = await Promise.all(LEVELS.map((l) => loadLevel(l, base)));
+      this.levels = Object.fromEntries(loaded.map((data) => [data.id, new Blender(data)]));
+      if (this.picked && !this.has(this.picked)) this.closeHexagon();
       if (this.place) this.goToPlace(this.place, true);
       this.status = 'ready';
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
       this.status = 'error';
     }
+  }
+
+  /** Whether a hexagon, of any size, is in the data. */
+  has(id: string) {
+    return LEVELS.some((l) => this.levels[l]?.data.index.has(id));
   }
 
   /** Show a whole city or county. An unknown name leaves the map where it is. */
@@ -184,13 +193,12 @@ class AppState {
     this.setWeights(DEFAULT_WEIGHTS[this.level]);
   }
 
-  /** Whether a link with Auto could open these weights in the other size. */
+  /** Whether a link with Auto could open these weights in another size. */
   private sizeIsUnclear() {
-    const [small, large] = [this.isCustom('l9'), this.isCustom('l8')];
-    if (small !== large) return this.panel !== 'hexagon' && this.level !== (small ? 'l9' : 'l8');
-    if (small) return this.panel !== 'hexagon';
+    const own = LEVELS.filter((l) => this.isCustom(l));
+    if (own.length) return this.panel !== 'hexagon' && (own.length > 1 || this.level !== own[0]);
     if (this.panel !== 'weights' && this.panel !== 'changed') return false;
-    return this.place !== null || this.level !== (this.close ? 'l9' : 'l8');
+    return this.place !== null || this.level !== this.fit;
   }
 
   toHash(): string {
@@ -199,10 +207,8 @@ class AppState {
     const q = new URLSearchParams();
     if (this.panel !== 'explore') q.set('panel', this.panel);
     if (this.variableId !== 'density') q.set('show', this.variableId);
-    if (this.size !== 'auto') q.set('size', this.size);
-    else if (this.sizeIsUnclear()) q.set('size', this.level === 'l9' ? 'small' : 'large');
-    if (this.isCustom('l9')) q.set('small', this.weights.l9.map((w) => +(w * 100).toFixed(2)).join('-'));
-    if (this.isCustom('l8')) q.set('large', this.weights.l8.map((w) => +(w * 100).toFixed(2)).join('-'));
+    if (this.size !== 'auto' || this.sizeIsUnclear()) q.set('size', sizeWord(this.size === 'auto' ? this.level : this.size));
+    for (const l of LEVELS) if (this.isCustom(l)) q.set(sizeWord(l), this.weights[l].map((w) => +(w * 100).toFixed(2)).join('-'));
     if (this.picked && this.panel === 'hexagon') q.set('hex', this.picked);
     if (this.opacity !== DEFAULT_OPACITY) q.set('opacity', String(Math.round(this.opacity * 100)));
     if (this.range) q.set('range', this.range.join('_'));
@@ -231,10 +237,11 @@ class AppState {
     this.variableId = variable(q.get('show') ?? '').id;
     const size = q.get('size');
     // H3 levels work too
-    this.size = size === 'large' || size === '8' ? 'large' : size === 'small' || size === '9' ? 'small' : 'auto';
-    this.weights = { l9: readWeights(q.get('small'), 'l9'), l8: readWeights(q.get('large'), 'l8') };
+    this.size = LEVELS.find((l) => size === sizeWord(l) || size === String(RESOLUTION[l])) ?? 'auto';
+    this.weights = defaultWeights();
+    for (const l of LEVELS) this.weights[l] = readWeights(q.get(sizeWord(l)), l);
     const hexagon = q.get('hex');
-    this.picked = hexagon && isValidCell(hexagon) && [8, 9].includes(getResolution(hexagon)) ? hexagon : null;
+    this.picked = hexagon && isValidCell(hexagon) && LEVELS.some((l) => RESOLUTION[l] === getResolution(hexagon)) ? hexagon : null;
     this.hexagonLabel = null;
     const panel = q.get('panel') as Panel;
     this.panel = PANELS.includes(panel) && (panel !== 'hexagon' || this.picked) ? panel : 'explore';
@@ -256,14 +263,17 @@ class AppState {
     const at = q.get('at')?.split(',').map(Number);
     if (at?.length === 3 && at.every(Number.isFinite)) {
       this.camera = { lng: at[0], lat: at[1], zoom: at[2] };
-      this.close = at[2] >= SMALL_FROM_ZOOM;
+      this.fit = sizeAt(at[2]);
     }
-    this.adjusting = this.size !== 'auto' ? (this.size === 'small' ? 'l9' : 'l8') : (this.hold ?? (this.close ? 'l9' : 'l8'));
+    this.adjusting = this.size !== 'auto' ? this.size : (this.hold ?? this.fit);
   }
 }
 
-const sized = (id: string, level: LevelId) =>
-  level === 'l8' ? cellToParent(id, 8) : getResolution(id) === 9 ? id : cellToCenterChild(id, 9);
+/** A size as written in links. */
+const sizeWord = (level: LevelId) => SIZE_NAME[level].toLowerCase();
+const defaultWeights = () => Object.fromEntries(LEVELS.map((l) => [l, [...DEFAULT_WEIGHTS[l]]])) as Record<LevelId, number[]>;
+export const levelOf = (id: string): LevelId => LEVELS.find((l) => RESOLUTION[l] === getResolution(id)) ?? 'l9';
+const sized = (id: string, level: LevelId) => (RESOLUTION[level] < getResolution(id) ? cellToParent : cellToCenterChild)(id, RESOLUTION[level]);
 
 function readWeights(text: string | null, level: LevelId): number[] {
   const w = text?.split('-').map(Number) ?? [];

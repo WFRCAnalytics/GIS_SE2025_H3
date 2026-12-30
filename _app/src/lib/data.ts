@@ -1,6 +1,10 @@
 // Reads the files that index.R writes to public/data (format documented there).
 
-export type LevelId = 'l9' | 'l8';
+export type LevelId = 'l9' | 'l8' | 'l7' | 'l6';
+/** The hexagon sizes, smallest first, with their H3 resolution. */
+export const LEVELS: readonly LevelId[] = ['l9', 'l8', 'l7', 'l6'];
+export const RESOLUTION = { l9: 9, l8: 8, l7: 7, l6: 6 } as const;
+export const SIZE_NAME = { l9: 'Small', l8: 'Medium', l7: 'Large', l6: 'Super' } as const;
 
 export interface LevelData {
   id: LevelId;

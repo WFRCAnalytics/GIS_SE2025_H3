@@ -14,7 +14,7 @@
   <aside class="rings">
     <Rings {fades} size={104} />
     <div class="grow">
-      <h2>Fainter hexagons count less</h2>
+      <h2>{app.current.length > 1 ? 'Fainter hexagons count less' : 'Neighbors do not count here'}</h2>
       <table>
         <tbody>
           {#each app.current as w, k (k)}
