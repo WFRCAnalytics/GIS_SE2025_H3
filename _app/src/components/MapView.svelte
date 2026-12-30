@@ -12,6 +12,7 @@
   import { addOverlays, HOVER_LAYERS, OVERLAYS, showOverlay, showRoads } from '../lib/overlays';
   import LayersMenu from './LayersMenu.svelte';
   import MapKey from './MapKey.svelte';
+  import ShareView from './ShareView.svelte';
 
   setWorkerUrl(workerUrl);
   const STYLES = { light: `${import.meta.env.BASE_URL}basemap/light.json`, dark: `${import.meta.env.BASE_URL}basemap/dark.json` };
@@ -269,6 +270,8 @@
       <span class="muted">{tip.place}</span>
     </div>
   {/if}
+  <!-- The other panels have their own share button beside their other actions -->
+  {#if app.status === 'ready' && app.panel === 'explore'}<div class="share"><ShareView primary /></div>{/if}
   <LayersMenu />
   {#if app.status === 'ready'}<MapKey {fades} defaults={DEFAULT_WEIGHTS[app.level]} />{/if}
 </div>
@@ -276,6 +279,8 @@
 <style>
   .map { flex: 1; min-width: 0; min-height: 0; position: relative; background: var(--field); }
   .canvas { position: absolute; inset: 0; }
+  .share { position: absolute; z-index: 4; top: 10px; left: 10px; border-radius: 12px; box-shadow: var(--shadow); }
+  .share > :global(.btn) { min-height: 42px; border-radius: 12px; }
   .failed { position: absolute; inset: 30% 20px auto; text-align: center; }
   .tip { position: absolute; z-index: 5; pointer-events: none; transform: translate(14px, 14px); display: flex; flex-direction: column; background: var(--sheet); border-radius: 9px; box-shadow: var(--shadow); padding: 7px 11px; font-size: 13.5px; line-height: 1.35; white-space: nowrap; }
   .tip.flip { transform: translate(calc(-100% - 14px), 14px); }

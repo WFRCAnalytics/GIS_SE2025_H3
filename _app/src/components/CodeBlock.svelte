@@ -21,11 +21,13 @@
   /* One line scrolls beside the button, never under it */
   pre.single { margin-right: 38px; padding-right: 0; }
   code { font: inherit; }
-  code :global(.hljs-comment) { color: #9db3bc; }
-  code :global(:is(.hljs-keyword, .hljs-literal, .hljs-meta)) { color: #8fc7f2; }
-  code :global(:is(.hljs-string, .hljs-regexp)) { color: #b9dd9c; }
-  code :global(.hljs-number) { color: #f3c78a; }
-  code :global(:is(.hljs-built_in, .hljs-title, .hljs-type)) { color: #7fd6cf; }
+  code :global(.hljs-comment) { color: #93abb5; font-style: italic; }
+  code :global(:is(.hljs-keyword, .hljs-operator, .hljs-meta)) { color: #ff9fb2; }
+  code :global(:is(.hljs-title, .hljs-built_in)) { color: #86c5ff; }
+  code :global(:is(.hljs-string, .hljs-regexp)) { color: #b5e08f; }
+  code :global(:is(.hljs-number, .hljs-literal, .hljs-constant)) { color: #ffc978; }
+  code :global(:is(.hljs-type, .hljs-variable)) { color: #6fdccb; }
+  code :global(.hljs-attr) { color: #d3bdff; }
   code :global(.hljs-subst) { color: inherit; }
   button { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 6px; background: #18414f; color: inherit; }
   button:hover { background: #215061; }
