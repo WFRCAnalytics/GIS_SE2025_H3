@@ -102,7 +102,7 @@
     </section>
     <footer>
       <span>See it live at <a href={location.href}>{site}</a>. Search for {app.hexagon}.</span>
-      <span>Map from UGRC{app.overlays.lines || app.overlays.stops ? ', transit from UTA' : ''}</span>
+      <span>Map from UGRC{app.overlays.transit ? ', transit from UTA' : ''}</span>
     </footer>
   {:else}
     <p class="empty">Pick a hexagon on the map, then choose One-page PDF.</p>

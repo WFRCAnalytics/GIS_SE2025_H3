@@ -5,7 +5,7 @@ import { cellToCenterChild, cellToParent, getResolution, isValidCell } from 'h3-
 import { areaBounds, slug, type Bounds } from './area.ts';
 import { Blender, DEFAULT_WEIGHTS, MAX_RINGS, sameWeights } from './blend.ts';
 import { LEVELS, RESOLUTION, SIZE_NAME, loadLevel, type LevelId } from './data.ts';
-import { DEFAULT_OVERLAYS, OVERLAYS, type OverlayId } from './overlays.ts';
+import { DEFAULT_OVERLAYS, OVERLAYS, overlaysIn, type OverlayId } from './overlays.ts';
 import { histogram, variable, weightedMedian, type Scale, type Variable } from './variables.ts';
 
 export type Page = 'map' | 'methods' | 'download';
@@ -259,8 +259,8 @@ class AppState {
       // One condition per variable, as in the panel. The first one counts.
       this.conditions = found.filter((c, k) => found.findIndex((o) => o.id === c.id) === k);
     }
-    const layers = q.get('layers')?.split(',');
-    for (const o of OVERLAYS) this.overlays[o.id] = layers ? layers.includes(o.id) : DEFAULT_OVERLAYS[o.id];
+    const layers = q.has('layers') ? overlaysIn(q.get('layers')!) : null;
+    for (const o of OVERLAYS) this.overlays[o.id] = layers ? layers.has(o.id) : DEFAULT_OVERLAYS[o.id];
     this.place = q.get('place');
     const at = q.get('at')?.split(',').map(Number);
     // The map cannot start from a latitude past the poles or a zoom below 0

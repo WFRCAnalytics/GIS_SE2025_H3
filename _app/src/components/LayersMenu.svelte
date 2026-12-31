@@ -27,7 +27,7 @@
           {#if app.overlayStatus[o.id] === 'loading'}<span class="small muted">Loading</span>{/if}
         </label>
         {#if app.overlayStatus[o.id] === 'failed'}<p class="small" role="alert">This did not load. Switch it on again to retry.</p>{/if}
-        {#if o.id === 'lines' && app.overlays.lines}
+        {#if o.id === 'transit' && app.overlays.transit}
           <ul>{#each key as k (k.name)}<li><span class="line" style:background={app.dark ? k.dark : k.light} style:height="{Math.max(3, k.width * 7)}px"></span>{k.name}</li>{/each}</ul>
         {/if}
       {/each}

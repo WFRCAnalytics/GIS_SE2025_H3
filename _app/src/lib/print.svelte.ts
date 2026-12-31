@@ -57,7 +57,7 @@ export async function drawMap(width = 720, height = 330, rings = app.level === '
     layer.paint({ ...data, n: near.length, ids: near.map((i) => data.ids[i]) }, colors);
     addOverlays(map, false);
     showRoads(map, app.overlays.roads);
-    await within(Promise.all(OVERLAYS.map(({ id }) => (id !== 'roads' && app.overlays[id] ? showOverlay(map, id, true, false, () => true).catch(() => {}) : null))));
+    await within(Promise.all(OVERLAYS.map(({ id }) => (id !== 'roads' && app.overlays[id] ? showOverlay(map, id, true, () => true, false).catch(() => {}) : null))));
 
     const shape = (k: number) => ({ type: 'Feature' as const, properties: { chosen: k === 0 }, geometry: { type: 'MultiPolygon' as const, coordinates: cellsToMultiPolygon(gridDisk(center, k), true) } });
     map.addSource('outline', { type: 'geojson', data: { type: 'FeatureCollection', features: [...new Set([reach, 0])].map(shape) } });

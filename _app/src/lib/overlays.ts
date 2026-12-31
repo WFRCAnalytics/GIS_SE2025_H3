@@ -1,18 +1,23 @@
 // The optional map layers. Data comes straight from UGRC and UTA when a layer is
 // first switched on, so ridership and boundaries are as current as the source.
 
-import type { Feature, FeatureCollection, Geometry, Point } from 'geojson';
-import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import type { FeatureCollection, Geometry } from 'geojson';
+import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import type { XY } from './network.ts';
+import { isMain, metersPerPixel, routeFinder, toMeters, type Band, type Route, type Stop } from './transit.ts';
+import { addTransit, fillTransit, TRANSIT_HOVER, TRANSIT_LAYERS } from './transitLayers.ts';
+import type { Answer, Ask } from './transit.worker.ts';
 
-export type OverlayId = 'roads' | 'counties' | 'cities' | 'lines' | 'stops';
+export type OverlayId = 'roads' | 'counties' | 'cities' | 'transit';
 export const OVERLAYS: { id: OverlayId; name: string }[] = [
   { id: 'roads', name: 'Roads' },
   { id: 'counties', name: 'County lines' },
   { id: 'cities', name: 'City limits' },
-  { id: 'lines', name: 'Transit lines' },
-  { id: 'stops', name: 'Transit stops' },
+  { id: 'transit', name: 'Transit' },
 ];
-export const DEFAULT_OVERLAYS: Record<OverlayId, boolean> = { roads: true, counties: true, cities: false, lines: false, stops: false };
+export const DEFAULT_OVERLAYS: Record<OverlayId, boolean> = { roads: true, counties: true, cities: false, transit: false };
+/** The layers named in a link. Lines and stops were once two layers. */
+export const overlaysIn = (list: string) => new Set(list.split(',').map((id) => (id === 'lines' || id === 'stops' ? 'transit' : id)));
 
 const UTA = 'https://maps.rideuta.com/server/rest/services/Hosted';
 const UGRC = 'https://services1.arcgis.com/99lidPhWCzftIe9K/arcgis/rest/services';
@@ -37,21 +42,24 @@ async function query(service: string, fields: string, more: Record<string, strin
 }
 
 /** UTA's own line colors, with lighter versions where they would sink into a dark map. */
-export const KINDS: Record<string, { name: string; light: string; dark: string; width: number; rail?: boolean; from: number }> = {
-  FrontRunner: { name: 'FrontRunner', light: '#c227b9', dark: '#e05bd8', width: 1, rail: true, from: 8 },
-  'Blue Line': { name: 'TRAX Blue', light: '#004a97', dark: '#4b9bf0', width: 1, rail: true, from: 9 },
-  'Red Line': { name: 'TRAX Red', light: '#be2036', dark: '#f05469', width: 1, rail: true, from: 9 },
-  'Green Line': { name: 'TRAX Green', light: '#2eb566', dark: '#43cf7d', width: 1, rail: true, from: 9 },
-  'S Line': { name: 'S-Line streetcar', light: '#77777a', dark: '#b3b3b8', width: 0.85, rail: true, from: 11 },
-  BRT: { name: 'Bus rapid transit', light: '#1191d0', dark: '#3bb3ee', width: 0.8, from: 10 },
-  Frequent: { name: 'Frequent bus', light: '#2eb566', dark: '#43cf7d', width: 0.6, from: 11 },
-  Regular: { name: 'Bus', light: '#004a97', dark: '#4b9bf0', width: 0.4, from: 12.3 },
-  Limited: { name: 'Limited bus', light: '#be2036', dark: '#f05469', width: 0.4, from: 12.3 },
-  Ski: { name: 'Ski bus', light: '#14232e', dark: '#cfd9dd', width: 0.4, from: 12.3 },
+export const KINDS: Record<string, { name: string; light: string; dark: string; width: number; rail?: boolean }> = {
+  FrontRunner: { name: 'FrontRunner', light: '#c227b9', dark: '#e05bd8', width: 1, rail: true },
+  'Blue Line': { name: 'TRAX Blue', light: '#004a97', dark: '#4b9bf0', width: 1, rail: true },
+  'Red Line': { name: 'TRAX Red', light: '#be2036', dark: '#f05469', width: 1, rail: true },
+  'Green Line': { name: 'TRAX Green', light: '#2eb566', dark: '#43cf7d', width: 1, rail: true },
+  'S Line': { name: 'S-Line streetcar', light: '#77777a', dark: '#b3b3b8', width: 1, rail: true },
+  BRT: { name: 'Bus rapid transit', light: '#1191d0', dark: '#3bb3ee', width: 1 },
+  Frequent: { name: 'Frequent bus', light: '#2eb566', dark: '#43cf7d', width: 0.6 },
+  Regular: { name: 'Bus', light: '#004a97', dark: '#4b9bf0', width: 0.4 },
+  Limited: { name: 'Limited bus', light: '#be2036', dark: '#f05469', width: 0.4 },
+  Ski: { name: 'Ski bus', light: '#14232e', dark: '#cfd9dd', width: 0.4 },
 };
-/** Shown beside each other where TRAX lines share a track, green on the west side. */
-const SIDE: Record<string, number> = { 'Blue Line': -1, 'Red Line': 0, 'Green Line': 1 };
-const RAIL_BADGE: Record<string, string> = { FrontRunner: 'FrontRunner', 'Blue Line': 'Blue', 'Red Line': 'Red', 'Green Line': 'Green', 'S Line': 'S-Line' };
+/** Rail names on the map: in full up close, and short from afar. */
+const RAIL_NAMES: Record<string, [name: string, short: string]> = {
+  FrontRunner: ['FrontRunner', 'FR'], 'Blue Line': ['Blue', 'B'], 'Red Line': ['Red', 'R'], 'Green Line': ['Green', 'G'], 'S Line': ['S-Line', 'S'],
+};
+/** Stops call some routes by name. The routes themselves have only a number. */
+const NUMBERS: Record<string, string> = { FrontRunner: '750', 'Blue Line': '701', 'Red Line': '703', 'Green Line': '704', 'S-Line': '720', UVX: '830X', MVX: '50X', OGX: '603X' };
 
 const ACRONYMS = /\b(slc|uvu|byu|wsu|ogx|uvx|mvx|brt|trax|uta|atc|bdo|sl)\b/gi;
 export const titleCase = (text: string) =>
@@ -62,82 +70,111 @@ function everyMinutes(text: string | null) {
   return n ? `Every ${n.replace('-', ' to ')} minutes${/peak/.test(text!) ? ' at peak' : ''}` : '';
 }
 
-async function loadLines(): Promise<Collection> {
-  const data = await query(`${UTA}/UTA_Routes_and_Most_Recent_Ridership`, 'lineabbr,linename,frequency,routetype,avgbrd');
-  for (const f of data.features) {
-    const p = f.properties as { lineabbr: string; linename: string; frequency: string | null; routetype: string; avgbrd: number | null };
-    const type = p.routetype in KINDS ? p.routetype : 'Regular';
-    const kind = KINDS[type];
-    // Sideways shifts depend on direction, so all TRAX lines must run north to south
-    if (type in SIDE && f.geometry.type === 'LineString') {
-      const c = f.geometry.coordinates;
-      if (c[0][1] < c[c.length - 1][1]) c.reverse();
+interface Network { routes: Map<string, Route>; near: ReturnType<typeof routeFinder>; band: (zoom: number) => Promise<Band> }
+
+async function loadTransit(): Promise<Network> {
+  const [lines, points] = await Promise.all([
+    query(`${UTA}/UTA_Routes_and_Most_Recent_Ridership`, 'lineabbr,linename,frequency,routetype,avgbrd'),
+    query(`${UTA}/UTA_Stops_and_Most_Recent_Ridership`, 'stopname,mode,route,avgboard', { orderByFields: 'objectid' }),
+  ]);
+  const routes = new Map<string, Route>();
+  for (const { geometry: g, properties } of lines.features) {
+    const p = properties as { lineabbr: string; linename: string; frequency: string | null; routetype: string; avgbrd: number | null };
+    const parts = (g?.type === 'LineString' ? [g.coordinates] : g?.type === 'MultiLineString' ? g.coordinates : []) as XY[][];
+    const same = routes.get(p.lineabbr);
+    if (same) {
+      same.parts.push(...parts);
+      continue;
     }
-    f.properties = {
-      type,
-      rail: !!kind.rail,
-      width: kind.width,
-      side: SIDE[type] ?? 0,
-      from: kind.from,
-      order: kind.rail ? 1000 : kind.width * 100,
-      badge: RAIL_BADGE[type] ?? p.lineabbr,
-      title: kind.rail ? kind.name : `${p.lineabbr} ${titleCase(p.linename)}`,
-      detail: everyMinutes(p.frequency),
-      riders: p.avgbrd,
-    };
+    const type = p.routetype in KINDS ? p.routetype : 'Regular';
+    const { name, width, rail = false } = KINDS[type];
+    const [full, short] = RAIL_NAMES[type] ?? [p.lineabbr, p.lineabbr];
+    routes.set(p.lineabbr, {
+      id: p.lineabbr, name: full, short, title: rail ? name : `${p.lineabbr} ${titleCase(p.linename)}`, type,
+      detail: everyMinutes(p.frequency), riders: p.avgbrd, width, rail, frequent: type === 'Frequent', parts,
+    });
   }
-  return data;
+  const stops = points.features.flatMap(({ geometry: g, properties }): Stop[] => {
+    const p = properties as { stopname: string | null; mode: string | null; route: string | null; avgboard: number | null };
+    // Relief points are where crews change over, not a place to board
+    if (g?.type !== 'Point' || /relief point/i.test(p.stopname ?? '')) return [];
+    const name = p.stopname ?? 'Stop';
+    return [{
+      // A few names arrive in capitals
+      name: name === name.toUpperCase() ? titleCase(name) : name,
+      at: g.coordinates as XY, station: /FrontRunner|TRAX|BRT/.test(p.mode ?? ''), riders: p.avgboard,
+      routes: (p.route ?? '').split(', ').map((r) => NUMBERS[r] ?? r),
+    }];
+  });
+
+  const worker = new Worker(new URL('./transit.worker.ts', import.meta.url), { type: 'module' });
+  const ask = (message: Ask) => worker.postMessage(message);
+  ask({ routes: [...routes.values()], stops });
+  const bands = new Map<number, Promise<Band>>();
+  const band = (zoom: number) => {
+    const made = bands.get(zoom) ?? new Promise<Band>((resolve, reject) => {
+      worker.addEventListener('message', ({ data }: MessageEvent<Answer>) => data.zoom === zoom && resolve(data.band));
+      worker.addEventListener('error', () => {
+        // Start over the next time the layer is switched on
+        network = undefined;
+        reject(new Error('The transit lines could not be laid out'));
+      });
+      ask({ zoom });
+    });
+    bands.set(zoom, made);
+    return made;
+  };
+  const near = routeFinder([...routes.values()].map((r) => ({ id: r.id, parts: r.parts.map((p) => p.map(toMeters)) })));
+  return { routes, near, band };
 }
 
-/** FrontRunner, then TRAX, streetcar and bus rapid transit, then every other stop. */
-type StopKind = 'commuter' | 'station' | 'stop';
+let network: Promise<Network> | undefined;
+/** Set once the network has loaded, for the box beside the pointer. */
+let known: Network | undefined;
+const transit = () =>
+  (network ??= loadTransit().then((n) => (known = n), (e) => {
+    // Forget a failure so that switching the layer on again retries
+    network = undefined;
+    throw e;
+  }));
 
-async function loadStops(): Promise<Collection> {
-  const data = await query(`${UTA}/UTA_Stops_and_Most_Recent_Ridership`, 'stopname,mode,route,avgboard', { orderByFields: 'objectid' });
-  const stations: Feature<Point, { kind: StopKind; named: boolean; title: string; routes: string; riders: number | null; n: number }>[] = [];
-  const stops: Collection['features'] = [];
-  for (const f of data.features) {
-    if (f.geometry?.type !== 'Point') continue;
-    const p = f.properties as { stopname: string | null; mode: string | null; route: string | null; avgboard: number | null };
-    // Where crews change over, not a place to board
-    if (/relief point/i.test(p.stopname ?? '')) continue;
-    const mode = p.mode ?? '';
-    const kind: StopKind = /FrontRunner/.test(mode) ? 'commuter' : /TRAX|BRT/.test(mode) ? 'station' : 'stop';
-    const [x, y] = f.geometry.coordinates;
-    const plain = (p.stopname ?? 'Stop').replace(/ station$/i, '');
-    // A few names arrive in capitals
-    const title = plain === plain.toUpperCase() ? titleCase(plain) : plain;
-    const made = { kind, named: true, title, routes: p.route ?? '', riders: p.avgboard, n: 1 };
-    if (kind === 'stop') {
-      stops.push({ type: 'Feature', geometry: f.geometry, properties: made });
-      continue;
-    }
-    // Each platform is its own record. Merge those of one station into one dot, but
-    // keep FrontRunner and TRAX apart so that each dot stays on its own line.
-    const same = stations.find((s) => s.properties.kind === kind && s.properties.title === title && Math.abs(s.geometry.coordinates[0] - x) < 0.005 && Math.abs(s.geometry.coordinates[1] - y) < 0.005);
-    if (!same) {
-      stations.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [x, y] }, properties: made });
-      continue;
-    }
-    const q = same.properties;
-    const c = same.geometry.coordinates;
-    same.geometry.coordinates = [(c[0] * q.n + x) / (q.n + 1), (c[1] * q.n + y) / (q.n + 1)];
-    q.n++;
-    q.routes = [...new Set([...q.routes.split(', '), ...made.routes.split(', ')])].filter(Boolean).join(', ');
-    if (made.riders !== null) q.riders = (q.riders ?? 0) + made.riders;
+export interface TransitTip { title: string; rows: { text: string; riders?: number }[]; note?: string }
+/** The stop or routes at a point on the map, with their riders. */
+export function transitAt(m: MapLibreMap, x: number, y: number): TransitTip | null {
+  if (!known) return null;
+  const { routes, near } = known;
+  const found = m.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers: TRANSIT_HOVER }).map((f) => f.properties);
+  const count = (n: number) => n.toLocaleString('en-US');
+  const stop = found.find((p) => 'station' in p);
+  if (stop) {
+    const rows = [stop.station ? stop.routes : stop.routes && `${stop.routes.includes(',') ? 'Routes' : 'Route'} ${stop.routes}`, typeof stop.riders === 'number' && `${count(stop.riders)} board on an average weekday`];
+    return { title: stop.title, rows: rows.filter(Boolean).map((text) => ({ text })) };
   }
-  // Where both share a name, the FrontRunner dot carries the label
-  const commuter = new Set(stations.filter((s) => s.properties.kind === 'commuter').map((s) => s.properties.title));
-  for (const s of stations) s.properties.named = s.properties.kind === 'commuter' || !commuter.has(s.properties.title);
-  return { type: 'FeatureCollection', features: [...stops, ...stations] };
+  if (!found.length) return null;
+  const main = [...new Set(found.map((p) => p.route as string).filter(Boolean))].map((id) => routes.get(id)!);
+  // Buses share one line on a street, so ask which of them run here
+  const { lng, lat } = m.unproject([x, y]);
+  const buses = found.some((p) => !p.route) ? busesNear([lng, lat], Math.max(28, 6 * metersPerPixel(m.getZoom()))) : [];
+  function busesNear(at: XY, reach: number): Route[] {
+    const here = [...near(toMeters(at), reach)].map((id) => routes.get(id)!).filter((r) => !isMain(r));
+    // At the largest stations buses are drawn a little away from their bays
+    return here.length || reach > 200 ? here.sort((a, b) => (b.riders ?? 0) - (a.riders ?? 0)) : busesNear(at, 220);
+  }
+  const all = [...main, ...buses];
+  if (!all.length) return null;
+  if (all.length === 1) return { title: all[0].title, rows: [all[0].detail, all[0].riders !== null && `${count(all[0].riders)} riders on an average weekday`].filter((t) => !!t).map((text) => ({ text: text as string })) };
+  const MOST = 7, shown = all.length > MOST ? all.slice(0, MOST - 1) : all;
+  return {
+    title: `${all.length} routes`,
+    rows: [...shown.map((r) => ({ text: r.title, riders: r.riders ?? undefined })), ...(all.length > shown.length ? [{ text: `and ${all.length - shown.length} more` }] : [])],
+    note: 'Riders on an average weekday',
+  };
 }
 
 const boundary = (service: string) => () => query(`${UGRC}/${service}`, 'NAME', { maxAllowableOffset: '0.0001' });
 const LOADERS: Partial<Record<OverlayId, () => Promise<Collection>>> = {
   counties: boundary('UtahCountyBoundaries'),
   cities: boundary('UtahMunicipalBoundaries'),
-  lines: loadLines,
-  stops: loadStops,
 };
 const loaded: Partial<Record<OverlayId, Promise<Collection>>> = {};
 function load(id: OverlayId): Promise<Collection> {
@@ -148,55 +185,21 @@ function load(id: OverlayId): Promise<Collection> {
   }));
 }
 
-/** Route badges are drawn once each, in the app's own typeface. */
-function addBadge(m: MapLibreMap, id: string, text: string, color: string, ink: string, edge: string) {
-  if (m.hasImage(id)) return;
-  const scale = 2;
-  const canvas = document.createElement('canvas');
-  const g = canvas.getContext('2d')!;
-  const font = `700 ${12 * scale}px "Overpass Variable", sans-serif`;
-  g.font = font;
-  const h = 19 * scale;
-  const w = Math.max(h * 1.25, Math.ceil(g.measureText(text).width) + 13 * scale);
-  canvas.width = w;
-  canvas.height = h;
-  g.font = font;
-  g.beginPath();
-  g.roundRect(scale, scale, w - 2 * scale, h - 2 * scale, 6 * scale);
-  g.fillStyle = color;
-  g.fill();
-  g.lineWidth = 1.5 * scale;
-  g.strokeStyle = edge;
-  g.stroke();
-  g.fillStyle = ink;
-  g.textAlign = 'center';
-  // Overpass capitals and figures are 0.7em tall, so this centers them exactly
-  g.fillText(text, w / 2, h / 2 + 0.35 * 12 * scale);
-  m.addImage(id, g.getImageData(0, 0, w, h), { pixelRatio: scale });
-}
-
-const byZoom = (stops: [number, ExpressionSpecification | number][]) =>
-  ['interpolate', ['linear'], ['zoom'], ...stops.flat()] as ExpressionSpecification;
 const LAYERS: Record<Exclude<OverlayId, 'roads'>, string[]> = {
   counties: ['counties-back', 'counties'],
   cities: ['cities-back', 'cities'],
-  lines: ['bus-back', 'bus', 'rail-back', 'rail', 'badges'],
-  stops: ['stops', 'stations', 'commuter-back', 'commuter', 'station-names', 'commuter-names'],
+  transit: TRANSIT_LAYERS,
 };
-export const HOVER_LAYERS = ['commuter', 'stations', 'stops', 'rail', 'bus'];
 
 /** Add every overlay, hidden and empty, to a style that has just loaded. */
 export function addOverlays(m: MapLibreMap, dark: boolean) {
   const firstLabel = m.getStyle().layers.find((l) => l.type === 'symbol')?.id;
   // County and city names stay above everything here. The map also places the top layer's text
-  // first, so badges and station names give way to them.
+  // first, so route and station names give way to them.
   const firstPlace = m.getStyle().layers.find((l) => (l.metadata as { group?: string } | undefined)?.group === 'places')?.id;
   const ink = dark ? '#e8eff1' : '#14232e';
   const edge = dark ? '#0a1f28' : '#ffffff';
-  for (const id of ['counties', 'cities', 'lines', 'stops']) {
-    const from = id === 'lines' || id === 'stops' ? '<a href="https://maps.rideuta.com" target="_blank" rel="noopener">UTA</a>' : undefined;
-    m.addSource(id, { type: 'geojson', data: EMPTY, attribution: from });
-  }
+  for (const id of ['counties', 'cities']) m.addSource(id, { type: 'geojson', data: EMPTY });
   const hidden = { visibility: 'none' as const };
 
   const outline = (id: 'counties' | 'cities', width: number, dash?: number[]) => {
@@ -206,53 +209,7 @@ export function addOverlays(m: MapLibreMap, dark: boolean) {
   outline('cities', 1.3, [3, 2]);
   outline('counties', 2);
 
-  // Width in pixels of a full-size line at each zoom
-  const sizes: [number, number][] = [[8, 2.4], [10, 4], [12, 6], [14, 8.5], [16, 12]];
-  const width = (extra: number) => byZoom(sizes.map(([z, px]) => [z, ['+', ['*', ['get', 'width'], px], extra]]));
-  const offset = byZoom(sizes.map(([z, px]) => [z, ['*', ['get', 'side'], px + 0.6]]));
-  const color: ExpressionSpecification = ['match', ['get', 'type'], ...Object.entries(KINDS).flatMap(([k, v]) => [k, dark ? v.dark : v.light]), '#77777a'] as unknown as ExpressionSpecification;
-  for (const rail of [false, true]) {
-    const id = rail ? 'rail' : 'bus';
-    const shared = { type: 'line' as const, source: 'lines', filter: ['==', ['get', 'rail'], rail] as ExpressionSpecification };
-    const layout = { ...hidden, 'line-join': 'round' as const, 'line-cap': 'round' as const, 'line-sort-key': ['get', 'order'] as ExpressionSpecification };
-    m.addLayer({ id: `${id}-back`, ...shared, layout, paint: { 'line-color': edge, 'line-width': width(rail ? 3 : 2), 'line-offset': offset } }, firstLabel);
-    m.addLayer({ id, ...shared, layout, paint: { 'line-color': color, 'line-width': width(0), 'line-offset': offset } }, firstLabel);
-  }
-
-  const dot = (id: string, kind: StopKind, minzoom: number, radius: ExpressionSpecification, stroke: ExpressionSpecification, ring = '#14232e', onTop = false) =>
-    m.addLayer({
-      id, type: 'circle', source: 'stops', minzoom, layout: hidden,
-      filter: ['==', ['get', 'kind'], kind],
-      paint: { 'circle-radius': radius, 'circle-color': '#ffffff', 'circle-stroke-color': ring, 'circle-stroke-width': stroke },
-    }, onTop ? firstPlace : firstLabel);
-  dot('stops', 'stop', 13, byZoom([[13, 2], [16, 5]]), byZoom([[13, 1], [16, 2]]));
-  dot('stations', 'station', 9.5, byZoom([[8.5, 1.6], [11, 3.2], [13, 5.5], [16, 9]]), byZoom([[8.5, 1], [13, 2.2], [16, 3]]));
-
-  m.addLayer({
-    id: 'badges', type: 'symbol', source: 'lines',
-    filter: ['>=', ['zoom'], ['get', 'from']],
-    layout: {
-      ...hidden, 'symbol-placement': 'line', 'symbol-spacing': 260,
-      'icon-image': ['concat', 'route-', ['get', 'badge']],
-      'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport', 'icon-padding': 6,
-      'symbol-sort-key': ['-', 0, ['get', 'order']],
-    },
-  }, firstPlace);
-  // FrontRunner stations are the largest: a ring in the line's color, lifted off the line by an edge.
-  // They come after the badges, so that no badge covers one.
-  const violet = dark ? KINDS.FrontRunner.dark : KINDS.FrontRunner.light;
-  dot('commuter-back', 'commuter', 7, byZoom([[7, 3], [10, 6.4], [13, 10], [16, 14.5]]), byZoom([[7, 1], [13, 2]]), edge, true);
-  dot('commuter', 'commuter', 7, byZoom([[7, 1.6], [10, 3.4], [13, 5.8], [16, 8.5]]), byZoom([[7, 1.4], [10, 3], [13, 4.2], [16, 6]]), violet, true);
-  m.addLayer({
-    id: 'station-names', type: 'symbol', source: 'stops', minzoom: 12.5, filter: ['all', ['==', ['get', 'kind'], 'station'], ['get', 'named']],
-    layout: { ...hidden, 'text-field': ['get', 'title'], 'text-font': ['Segoe UI Semibold'], 'text-size': 12.5, 'text-anchor': 'left', 'text-justify': 'left', 'text-offset': [0.95, 0], 'text-max-width': 9, 'text-optional': true },
-    paint: { 'text-color': ink, 'text-halo-color': edge, 'text-halo-width': 1.8 },
-  }, firstPlace);
-  m.addLayer({
-    id: 'commuter-names', type: 'symbol', source: 'stops', minzoom: 10, filter: ['==', ['get', 'kind'], 'commuter'],
-    layout: { ...hidden, 'text-field': ['get', 'title'], 'text-font': ['Segoe UI Semibold'], 'text-size': byZoom([[10, 12], [14, 15]]), 'text-anchor': 'left', 'text-justify': 'left', 'text-offset': [1.15, 0], 'text-max-width': 9, 'text-optional': true },
-    paint: { 'text-color': ink, 'text-halo-color': edge, 'text-halo-width': 2 },
-  }, firstPlace);
+  addTransit(m, dark, KINDS, firstLabel, firstPlace);
 }
 
 export function showRoads(m: MapLibreMap, on: boolean) {
@@ -261,19 +218,16 @@ export function showRoads(m: MapLibreMap, on: boolean) {
   }
 }
 
-/** Switch one overlay. Resolves once its data is on the map. */
-export async function showOverlay(m: MapLibreMap, id: Exclude<OverlayId, 'roads'>, on: boolean, dark: boolean, current: () => boolean) {
-  if (on) {
-    const data = await load(id);
-    if (id === 'lines') await document.fonts.load('700 24px "Overpass Variable"');
+/** Switch one overlay. Resolves once its data is on the map. `ahead` also gets transit ready for the other zooms. */
+export async function showOverlay(m: MapLibreMap, id: Exclude<OverlayId, 'roads'>, on: boolean, current: () => boolean, ahead = true) {
+  if (on && id === 'transit') {
+    const [{ band }] = await Promise.all([transit(), document.fonts.load('700 24px "Overpass Variable"')]);
     // The theme may have changed, or the layer been switched off, while waiting
+    if (current()) await fillTransit(m, band, ahead, current);
     if (!current()) return;
-    if (id === 'lines') {
-      for (const { properties: p } of data.features) {
-        const kind = KINDS[p.type as string];
-        addBadge(m, `route-${p.badge}`, p.badge as string, dark ? kind.dark : kind.light, dark ? '#0a1f28' : '#ffffff', dark ? '#0a1f28' : '#ffffff');
-      }
-    }
+  } else if (on) {
+    const data = await load(id);
+    if (!current()) return;
     (m.getSource(id) as GeoJSONSource).setData(data);
   }
   for (const layer of LAYERS[id]) m.setLayoutProperty(layer, 'visibility', on ? 'visible' : 'none');
