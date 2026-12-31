@@ -9,7 +9,7 @@
   import { HexLayer } from '../lib/hexLayer';
   import { app, DEFAULT_OPACITY, REGION, sizeAt } from '../lib/state.svelte';
   import { CHANGE, NO_DATA, RAMP, classOf } from '../lib/variables';
-  import { addOverlays, HOVER_LAYERS, OVERLAYS, showOverlay, showRoads } from '../lib/overlays';
+  import { addOverlays, OVERLAYS, showOverlay, showRoads, transitAt, type TransitTip } from '../lib/overlays';
   import LayersMenu from './LayersMenu.svelte';
   import HexTip from './HexTip.svelte';
   import MapKey from './MapKey.svelte';
@@ -31,7 +31,7 @@
   let layer: HexLayer | undefined;
   let styled = $state(false);
   let hover = $state.raw<{ x: number; y: number; index: number; outline: string } | null>(null);
-  let transit = $state.raw<{ x: number; y: number; title: string; rows: string[] } | null>(null);
+  let transit = $state.raw<(TransitTip & { x: number; y: number }) | null>(null);
   let failed = $state('');
 
   const rings = $derived(app.panel === 'hexagon' && app.hexagon && app.variable.blended ? app.current.length - 1 : 0);
@@ -165,21 +165,10 @@
       return index === undefined ? undefined : { id, index };
     };
     const outlineOf = (id: string) => cellToBoundary(id, true).map((c) => m.project(c as [number, number])).map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-    /** The stop or routes under the pointer, which matter more than the hexagon behind them. */
-    const transitUnder = (x: number, y: number) => {
-      const on = HOVER_LAYERS.filter((id) => (/^(st|commuter)/.test(id) ? app.overlays.stops : app.overlays.lines) && m.getLayer(id));
-      if (!on.length || !styled) return null;
-      const found = m.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers: on }).map((f) => f.properties);
-      const riders = (n: unknown) => (typeof n === 'number' ? `${n.toLocaleString('en-US')} riders on an average weekday` : '');
-      const stop = found.find((p) => 'kind' in p);
-      if (stop) return { x, y, title: stop.title, rows: [stop.kind !== 'stop' ? stop.routes : stop.routes && `${stop.routes.includes(',') ? 'Routes' : 'Route'} ${stop.routes}`, typeof stop.riders === 'number' && `${stop.riders.toLocaleString('en-US')} board on an average weekday`].filter(Boolean) as string[] };
-      const routes = [...new Map(found.map((p) => [p.title as string, p])).values()];
-      if (!routes.length) return null;
-      if (routes.length === 1) return { x, y, title: routes[0].title, rows: [routes[0].detail, riders(routes[0].riders)].filter(Boolean) };
-      return { x, y, title: `${routes.length} routes`, rows: [...routes.slice(0, 6).map((r) => r.title), ...(routes.length > 6 ? [`and ${routes.length - 6} more`] : [])] };
-    };
     m.on('mousemove', (e) => {
-      transit = transitUnder(e.point.x, e.point.y);
+      // A stop or route matters more than the hexagon behind it
+      const found = styled && app.overlays.transit ? transitAt(m, e.point.x, e.point.y) : null;
+      transit = found && { ...found, x: e.point.x, y: e.point.y };
       const at = under(e);
       m.getCanvas().style.cursor = at ? 'pointer' : '';
       hover = at ? { x: e.point.x, y: e.point.y, index: at.index, outline: hover?.index === at.index ? hover.outline : outlineOf(at.id) } : null;
@@ -224,11 +213,12 @@
     $effect(() => {
       const on = app.overlays[id];
       if (!styled || !map) return;
-      const theme = app.dark;
+      // A change of theme starts a new style, which has to be filled again
+      void app.dark;
       let current = true;
       if (on) app.overlayStatus[id] = 'loading';
       else if (untrack(() => app.overlayStatus[id]) === 'loading') delete app.overlayStatus[id];
-      showOverlay(map, id, on, theme, () => current).then(
+      showOverlay(map, id, on, () => current).then(
         () => current && on && delete app.overlayStatus[id],
         () => {
           if (!current) return;
@@ -259,7 +249,10 @@
   {#if transit}
     <Tip x={transit.x} y={transit.y} within={[width, height]}>
       <strong>{transit.title}</strong>
-      {#each transit.rows as row (row)}<p>{row}</p>{/each}
+      {#each transit.rows as row (row.text)}
+        <p class="route"><span>{row.text}</span>{#if row.riders !== undefined}<span class="riders">{row.riders.toLocaleString('en-US')}</span>{/if}</p>
+      {/each}
+      {#if transit.note}<p class="muted small">{transit.note}</p>{/if}
     </Tip>
   {:else if hover && app.status === 'ready' && hover.index < app.blender.data.n}
     <svg class="hover" aria-hidden="true"><polygon points={hover.outline} /><polygon points={hover.outline} /></svg>
@@ -273,6 +266,8 @@
   .map { flex: 1; min-width: 0; min-height: 0; position: relative; background: var(--field); }
   .canvas { position: absolute; inset: 0; }
   .failed { position: absolute; inset: 30% 20px auto; text-align: center; }
+  .route { display: flex; justify-content: space-between; gap: 16px; }
+  .riders { font-variant-numeric: tabular-nums; font-weight: 600; }
   /* The outline of the hexagon under the pointer, dark over light so it shows on every color */
   .hover { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .hover polygon { fill: none; stroke: #fff; stroke-width: 4.5; stroke-linejoin: round; }
