@@ -43,8 +43,8 @@ test('platforms become one stop with all their riders, stretched over the lines 
   const shared = marks.filter((m) => m.title === 'Shared');
   assert.equal(shared.length, 1);
   assert.equal(shared[0].riders, 150);
-  assert.equal(shared[0].icon, 'mark:station~1.13~');
-  assert.equal(marks.find((m) => m.title === 'Alone')!.icon, 'mark:station~0.00~Blue Line');
+  assert.match(shared[0].icon, /^mark:station~1\.13~~/);
+  assert.match(marks.find((m) => m.title === 'Alone')!.icon, /^mark:station~0\.00~Blue Line~/);
 });
 test('buses, bus stops and full names each wait for their zoom', () => {
   const buses = (z: number) => at(z).lines.filter((l) => !l.route).length;

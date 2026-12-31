@@ -2,7 +2,7 @@
 
 import type { FeatureCollection } from 'geojson';
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
-import { BANDS, bandAt, BASE, SIZES, type Band } from './transit.ts';
+import { BANDS, bandAt, SIZES, widest, type Band } from './transit.ts';
 
 type Colors = Record<string, { light: string; dark: string }>;
 const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -46,7 +46,7 @@ export function addTransit(m: MapLibreMap, dark: boolean, colors: Colors, under?
       m.addLayer({
         id: id(station ? 'station' : 'stop'), type: 'symbol', source: id('marks'), filter: ['==', ['get', 'station'], station],
         layout: {
-          ...hidden, 'icon-image': ['get', 'icon'], 'icon-size': byWidth((px) => ['literal', px / BASE] as unknown as ExpressionSpecification), 'icon-offset': ['interpolate', ['linear'], ['get', 'shift'], -100, ['literal', [-100, 0]], 100, ['literal', [100, 0]]],
+          ...hidden, 'icon-image': ['get', 'icon'], 'icon-size': byWidth((px) => ['literal', px / widest(z)] as unknown as ExpressionSpecification), 'icon-offset': ['interpolate', ['linear'], ['get', 'shift'], -100, ['literal', [-100, 0]], 100, ['literal', [100, 0]]],
           'icon-rotate': ['get', 'rotate'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': !station,
         },
       }, station ? over : under);
@@ -107,10 +107,12 @@ function shareZooms(m: MapLibreMap, ready: Set<number>) {
 let canvas: HTMLCanvasElement | undefined;
 function draw(m: MapLibreMap, id: string) {
   if (m.hasImage(id)) return;
-  const { dark, colors } = maps.get(m)!, SCALE = 3;
+  const { dark, colors } = maps.get(m)!;
+  // A little sharper than the screen. Much more would leave jagged edges once the map shrinks it.
+  const SCALE = Math.max(2, 1.5 * m.getPixelRatio());
   const g = (canvas ??= document.createElement('canvas')).getContext('2d', { willReadFrequently: true })!;
   const edge = dark ? '#0a1f28' : '#ffffff';
-  const colorOf = (type: string) => (colors[type] ? (dark ? colors[type].dark : colors[type].light) : '#14232e');
+  const colorOf = (type: string) => (colors[type] ? (dark ? colors[type].dark : colors[type].light) : '#56656e');
   const size = (w: number, h: number) => {
     canvas!.width = Math.ceil(w * SCALE);
     canvas!.height = Math.ceil(h * SCALE);
@@ -151,13 +153,15 @@ function draw(m: MapLibreMap, id: string) {
       }
     });
   } else {
-    const [kind, span, type] = id.slice(5).split('~');
+    const [kind, span, type, line] = id.slice(5).split('~');
     const station = kind === 'station';
-    // One shape for every stop. Only the length changes, never the thickness.
-    const thick = station ? 17 : 10.5, ring = station ? 3.2 : 2.1, halo = station ? 1.2 : 0, pad = halo + 1;
-    const long = type ? thick : thick + +span * BASE;
+    // One shape for every stop, sized with its line. Only the length changes, never the thickness.
+    const k = +line, thick = (station ? 1.7 : 1.05) * k, ring = (station ? 0.32 : 0.21) * k, halo = station ? 0.12 * k : 0, pad = halo + 1;
+    const long = type ? thick : thick + +span * k;
     size(long + 2 * pad, thick + 2 * pad);
-    const pill = (inset: number, color: string) => box(pad + inset, pad + inset, long - 2 * inset, thick - 2 * inset, thick / 2 - inset, color);
+    // Whole pixels leave a sliver over, which is shared between both sides
+    const left = (canvas!.width / SCALE - long) / 2, top = (canvas!.height / SCALE - thick) / 2;
+    const pill = (inset: number, color: string) => box(left + inset, top + inset, long - 2 * inset, thick - 2 * inset, thick / 2 - inset, color);
     if (halo) pill(-halo, edge);
     pill(0, colorOf(type));
     pill(ring, '#ffffff');

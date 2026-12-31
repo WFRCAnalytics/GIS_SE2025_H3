@@ -23,8 +23,8 @@ const widthAt = (zoom: number) => {
   const [[a, p], [b, q]] = [SIZES[i - 1], SIZES[i]];
   return p + ((q - p) * (zoom - a)) / (b - a);
 };
-/** Line width that stop icons are drawn for. The map scales them from there. */
-export const BASE = 10;
+/** The widest a rail line gets in a band. Stops are drawn to match it, so the map hardly has to shrink them. */
+export const widest = (band: number) => widthAt(BANDS[BANDS.indexOf(band) + 1] ?? 16);
 /** Local buses, their stops, one line per route, and full route names each appear from a zoom of their own. */
 const BUSES = 12, BUS_STOPS = 14, EACH_ROUTE = 15, FULL_NAMES = 13;
 /** Space between lines that share a street, in line widths. */
@@ -216,6 +216,7 @@ export function transitBands(routes: Route[], stops: Stop[]): (zoom: number) => 
         left = left.filter((k) => !hit.keys.includes(k));
         const only = hit.keys.length === 1 ? strands.get(hit.keys[0])!.group : '';
         // Its name sits just past the end of the bar, on whichever side is free
+        const bar = hit.keys.length > 1, shift = hit.u * widest(zoom);
         const away = (0.5 * hit.span * widthAt(Math.min(zoom + 0.5, 16)) + 4) / 13 + 0.75;
         const across = Math.abs(Math.sin((hit.bearing * Math.PI) / 180)) > 0.75;
         marks.push({
@@ -223,7 +224,9 @@ export function transitBands(routes: Route[], stops: Stop[]): (zoom: number) => 
           properties: {
             station: s.station, title: s.name, riders: s.riders, named: s.station && !named,
             routes: known.map((r) => r.name).join(', '), big: hit.keys.some((k) => strands.get(k)!.group === 'FrontRunner'),
-            icon: `mark:${s.station ? 'station' : 'stop'}~${hit.span.toFixed(2)}~${only}`, shift: hit.u * BASE, rotate: hit.bearing,
+            icon: `mark:${s.station ? 'station' : 'stop'}~${hit.span.toFixed(2)}~${only}~${widest(zoom).toFixed(2)}`, shift,
+            // A lone circle looks the same at any angle, and sharpest at none
+            rotate: bar || Math.abs(shift) > 0.01 ? hit.bearing : 0,
             spot: across ? ['bottom', [0, -away * 0.95], 'top', [0, away * 0.95], 'left', [away, 0], 'right', [-away, 0]] : ['left', [away, 0], 'right', [-away, 0], 'top', [0, away * 0.8], 'bottom', [0, -away * 0.8]],
           },
         });
